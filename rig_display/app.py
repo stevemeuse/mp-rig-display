@@ -1,0 +1,579 @@
+"""MP Rig Display main window, in the MP Rotor Control / MP Power Meter style."""
+
+from __future__ import annotations
+
+import re
+import sys
+
+from PyQt6.QtCore import QByteArray, Qt, QTimer
+from PyQt6.QtGui import QAction, QIcon, QKeySequence, QPalette
+from PyQt6.QtWidgets import (QApplication, QGridLayout, QHBoxLayout, QInputDialog, QLabel,
+                             QMainWindow, QMenu, QMessageBox, QVBoxLayout, QWidget)
+
+from . import __version__
+from .hamlib import AGC_NAMES, PERCENT_LEVELS, RigCaps, RigClient, RigState, format_freq
+from .settings import Settings
+from .setup_dialog import SetupDialog
+from .style import (BAD_COLOR, BG_COLOR, DIM_TEXT, FORWARD_COLOR, GOOD_COLOR, REFLECTED_COLOR,
+                    TEXT_COLOR, WARN_COLOR, PillButton, ReadoutBox)
+from .widgets import FrequencyDisplay, LevelBox, SMeter
+
+APP_NAME = "MP Rig Display"
+
+# Hamlib mode -> button text
+MODE_LABELS = {"LSB": "LSB", "USB": "USB", "CW": "CW", "CWR": "CW-R", "AM": "AM", "FM": "FM",
+               "RTTY": "RTTY", "RTTYR": "RTTY-R", "PKTUSB": "DATA", "PKTLSB": "DATA-L",
+               "PKTFM": "DATA-FM", "WFM": "WFM", "FMN": "FM-N", "AMS": "SAM", "DSB": "DSB"}
+MODE_ORDER = ["LSB", "USB", "CW", "CWR", "AM", "FM", "RTTY", "RTTYR", "PKTUSB", "PKTLSB", "PKTFM"]
+
+# band, low Hz, high Hz, default spot (Hz, mode) when the band has no memory yet
+BANDS = [("160", 1_800_000, 2_000_000, (1_900_000, "LSB")),
+         ("80", 3_500_000, 4_000_000, (3_800_000, "LSB")),
+         ("60", 5_330_500, 5_406_400, (5_357_000, "USB")),
+         ("40", 7_000_000, 7_300_000, (7_200_000, "LSB")),
+         ("30", 10_100_000, 10_150_000, (10_120_000, "CW")),
+         ("20", 14_000_000, 14_350_000, (14_200_000, "USB")),
+         ("17", 18_068_000, 18_168_000, (18_130_000, "USB")),
+         ("15", 21_000_000, 21_450_000, (21_300_000, "USB")),
+         ("12", 24_890_000, 24_990_000, (24_950_000, "USB")),
+         ("10", 28_000_000, 29_700_000, (28_400_000, "USB")),
+         ("6", 50_000_000, 54_000_000, (50_125_000, "USB")),
+         ("2", 144_000_000, 148_000_000, (144_200_000, "USB")),
+         ("70cm", 420_000_000, 450_000_000, (432_100_000, "USB"))]
+
+# Function toggles: (hamlib name, button text, tooltip). PRE and ATT are levels.
+FUNCS = [("PRE", "PRE", "Preamp"), ("ATT", "ATT", "Attenuator"),
+         ("NB", "NB", "Noise blanker"), ("NR", "NR", "Noise reduction"),
+         ("ANF", "ANF", "Automatic notch"), ("APF", "APF", "Audio peak filter"),
+         ("VOX", "VOX", "Voice-operated transmit"), ("COMP", "COMP", "Speech processor"),
+         ("RIT", "RIT", "Receive incremental tuning"), ("XIT", "XIT", "Transmit incremental tuning"),
+         ("TUNER", "ATU", "Antenna tuner in line"), ("LOCK", "LOCK", "Lock the VFO knob")]
+
+# Read-outs: (hamlib level, label, sample)
+LEVELS = [("RFPOWER", "Power", "100 W"), ("AF", "AF Gain", "100 %"), ("RF", "RF Gain", "100 %"),
+          ("SQL", "Squelch", "100 %"), ("KEYSPD", "Keyer", "50 wpm"), ("NR", "NR Level", "100 %"),
+          ("MICGAIN", "Mic", "100 %"), ("COMP", "Comp", "100 %"), ("AGC", "AGC", "Super fast")]
+
+OK_COLOR = GOOD_COLOR.name()
+ERR_COLOR = BAD_COLOR.name()
+
+
+def band_of(hz: int | None) -> str | None:
+    if hz is None:
+        return None
+    for name, lo, hi, _spot in BANDS:
+        if lo <= hz <= hi:
+            return name
+    return None
+
+
+def parse_freq(text: str) -> int | None:
+    """'14.074' / '14074' / '14074000' / '14.074.000' / '7,074.5 kHz' -> Hz."""
+    t = text.strip().lower().replace(",", "").replace(" ", "")
+    unit = None
+    for suffix, mult in (("mhz", 1_000_000), ("khz", 1000), ("hz", 1)):
+        if t.endswith(suffix):
+            t, unit = t[: -len(suffix)], mult
+            break
+    if t.count(".") > 1:                       # 14.074.000: dotted Hz
+        t, unit = t.replace(".", ""), 1
+    try:
+        v = float(t)
+    except ValueError:
+        return None
+    if unit is None:
+        unit = 1_000_000 if v < 1000 else (1000 if v < 1_000_000 else 1)
+    hz = int(round(v * unit))
+    return hz if hz > 0 else None
+
+
+def fmt_offset(hz: int) -> str:
+    return f"{hz / 1000:+.2f} kHz"
+
+
+class MainWindow(QMainWindow):
+    def __init__(self, settings: Settings):
+        super().__init__()
+        self.settings = settings
+        self.caps = RigCaps()
+        self.rig = RigClient(self)
+        self.rig.connectedChanged.connect(self._on_connected_changed)
+        self.rig.capsChanged.connect(self._on_caps)
+        self.rig.stateChanged.connect(self._on_state)
+        self.rig.statusMessage.connect(lambda t: self.message(t))
+        self.rig.errorOccurred.connect(lambda t: self.message(t, error=True, timeout=6))
+        self.rig.known_bad = settings.refused_queries()
+        self.rig.droppedChanged.connect(self._on_refused)
+        self._msg_error = False
+        self.conn_override: tuple[tuple[str, int], tuple[str, int]] | None = None
+        self._build_ui()
+        self._build_menus()
+        self._apply_settings()
+        self._show_offline()
+
+    # ---- UI ----------------------------------------------------------------
+    def _build_ui(self) -> None:
+        canvas = QWidget()
+        pal = canvas.palette()
+        pal.setColor(QPalette.ColorRole.Window, BG_COLOR)
+        pal.setColor(QPalette.ColorRole.WindowText, TEXT_COLOR)
+        canvas.setPalette(pal)
+        canvas.setAutoFillBackground(True)
+
+        # top row: VFO A / B, A=B, Split ... radio name, RX/TX
+        top = QHBoxLayout()
+        top.setSpacing(4)
+        self.b_vfo_a = PillButton("VFO A", "Receive on VFO A", checkable=True)
+        self.b_vfo_b = PillButton("VFO B", "Receive on VFO B", checkable=True)
+        self.b_vfo_a.clicked.connect(lambda: self._set_vfo("VFOA"))
+        self.b_vfo_b.clicked.connect(lambda: self._set_vfo("VFOB"))
+        self.b_copy = PillButton("A=B", "Copy VFO A to VFO B")
+        self.b_copy.clicked.connect(lambda: self.rig.vfo_op("CPY"))
+        self.b_swap = PillButton("A/B", "Swap VFO A and VFO B")
+        self.b_swap.clicked.connect(lambda: self.rig.vfo_op("XCHG"))
+        self.b_split = PillButton("Split", "Transmit on the other VFO", checkable=True,
+                                  fill=WARN_COLOR.darker(130))
+        self.b_split.clicked.connect(lambda on: self.rig.set_split(on))
+        self.b_atu = PillButton("ATU Tune", "Tap ATU TUNE: the internal tuner tunes, and the radio "
+                                            "transmits while it does", fill=BAD_COLOR)
+        self.b_atu.clicked.connect(self.atu_tune)
+        for b in (self.b_vfo_a, self.b_vfo_b, self.b_copy, self.b_swap):
+            top.addWidget(b)
+        top.addSpacing(10)
+        top.addWidget(self.b_split)
+        top.addSpacing(10)
+        top.addWidget(self.b_atu)
+        top.addStretch(1)
+        self.radio_box = ReadoutBox("Radio", sample="Elecraft K3S")
+        self.radio_box.setToolTip("Hamlib backend reported by rigctld")
+        self.txrx_box = ReadoutBox("PTT", sample="TX")
+        top.addWidget(self.radio_box)
+        top.addWidget(self.txrx_box)
+
+        # frequency + S-meter on the left, read-out grid on the right
+        self.freq = FrequencyDisplay()
+        self.freq.tuneRequested.connect(self.rig.set_freq)
+        self.freq.editRequested.connect(self.enter_frequency)
+        self.smeter = SMeter()
+        left = QVBoxLayout()
+        left.setSpacing(6)
+        left.addWidget(self.freq)
+        left.addWidget(self.smeter)
+        left.addStretch(1)
+
+        self.level_boxes: dict[str, LevelBox] = {}
+        grid = QGridLayout()
+        grid.setSpacing(4)
+        for i, (name, label, sample) in enumerate(LEVELS):
+            box = LevelBox(label, sample)
+            box.wheeled.connect(lambda steps, n=name: self._nudge_level(n, steps))
+            self.level_boxes[name] = box
+            grid.addWidget(box, i // 2, i % 2)
+        self.offset_box = ReadoutBox("RIT/XIT", sample="+9.99 kHz")
+        self.offset_box.setToolTip("RIT / XIT offset")
+        grid.addWidget(self.offset_box, len(LEVELS) // 2, len(LEVELS) % 2)
+        grid.setRowStretch(len(LEVELS) // 2 + 1, 1)
+
+        mid = QHBoxLayout()
+        mid.setSpacing(10)
+        mid.addLayout(left, 1)
+        mid.addLayout(grid)
+
+        # rows of buttons: mode, band, functions
+        self.mode_row, self.mode_buttons = self._button_row()
+        self.band_row, self.band_buttons = self._button_row()
+        for name, *_ in BANDS:
+            b = PillButton(name if name.endswith("cm") else f"{name} m",
+                           "Go to the last spot used on this band", checkable=True)
+            b.clicked.connect(lambda _=False, n=name: self.go_band(n))
+            self.band_buttons[name] = b
+            self.band_row.layout().insertWidget(self.band_row.layout().count() - 1, b)
+        self.func_row, self.func_buttons = self._button_row()
+        for name, text, tip in FUNCS:
+            b = PillButton(text, tip, checkable=True)
+            b.clicked.connect(lambda on, n=name: self._toggle_func(n, on))
+            self.func_buttons[name] = b
+            self.func_row.layout().insertWidget(self.func_row.layout().count() - 1, b)
+
+        outer = QVBoxLayout(canvas)
+        outer.setContentsMargins(8, 8, 8, 8)
+        outer.setSpacing(10)
+        outer.addLayout(top)
+        outer.addLayout(mid)
+        for label, row in (("Mode", self.mode_row), ("Band", self.band_row), ("Functions", self.func_row)):
+            outer.addWidget(self._labelled(label, row))
+        outer.addStretch(1)
+        canvas.setContextMenuPolicy(Qt.ContextMenuPolicy.CustomContextMenu)
+        canvas.customContextMenuRequested.connect(self._context_menu)
+        self.setCentralWidget(canvas)
+
+        sb = self.statusBar()
+        sb.setStyleSheet(f"QStatusBar {{ background: {BG_COLOR.name()}; }}"
+                         f"QStatusBar, QStatusBar QLabel {{ color: {DIM_TEXT.name()}; }}"
+                         "QStatusBar::item { border: none; }")
+        self.st_msg = QLabel()
+        self.conn_label = QLabel()
+        sb.addWidget(self.st_msg, 1)
+        sb.addPermanentWidget(self.conn_label)
+        self.resize(1000, 470)
+
+    @staticmethod
+    def _button_row() -> tuple[QWidget, dict[str, PillButton]]:
+        w = QWidget()
+        row = QHBoxLayout(w)
+        row.setContentsMargins(0, 0, 0, 0)
+        row.setSpacing(4)
+        row.addStretch(1)
+        return w, {}
+
+    @staticmethod
+    def _labelled(text: str, row: QWidget) -> QWidget:
+        w = QWidget()
+        lay = QHBoxLayout(w)
+        lay.setContentsMargins(0, 0, 0, 0)
+        lab = QLabel(text.upper())
+        pal = lab.palette()
+        pal.setColor(QPalette.ColorRole.WindowText, DIM_TEXT)
+        lab.setPalette(pal)
+        lab.setFixedWidth(lab.fontMetrics().horizontalAdvance("FUNCTIONS") + 12)
+        lay.addWidget(lab)
+        lay.addWidget(row, 1)
+        return w
+
+    def _build_menus(self) -> None:
+        mb = self.menuBar()
+        m = mb.addMenu("&Main")
+        a = m.addAction("&Setup…", self.open_setup)
+        a.setShortcut(QKeySequence("Ctrl+,"))
+        a = m.addAction("Re&connect", self.start)
+        a.setShortcut(QKeySequence("Ctrl+Shift+R"))
+        m.addSeparator()
+        a = m.addAction("&Quit", self.close)
+        a.setShortcut(QKeySequence.StandardKey.Quit)
+
+        v = mb.addMenu("&Radio")
+        a = v.addAction("Enter &frequency…", self.enter_frequency)
+        a.setShortcut(QKeySequence("Ctrl+F"))
+        v.addSeparator()
+        for key, delta in (("Up", 1), ("Down", -1), ("PgUp", 10), ("PgDown", -10)):
+            a = v.addAction(f"Tune {'up' if delta > 0 else 'down'} {abs(delta) * 100} Hz",
+                            lambda d=delta: self._tune_by(d * 100))
+            a.setShortcut(QKeySequence(key))
+
+        w = mb.addMenu("&View")
+        self.act_top = QAction("Always on &top", self, checkable=True)
+        self.act_top.toggled.connect(self.set_on_top)
+        w.addAction(self.act_top)
+
+        h = mb.addMenu("&Help")
+        h.addAction("&About", self.about)
+
+    def _context_menu(self, pos) -> None:
+        menu = QMenu(self)
+        menu.addAction("Enter frequency…", self.enter_frequency)
+        menu.addSeparator()
+        menu.addAction(self.act_top)
+        menu.addAction("Setup…", self.open_setup)
+        menu.exec(self.centralWidget().mapToGlobal(pos))
+
+    def _apply_settings(self) -> None:
+        self.act_top.setChecked(self.settings.always_on_top)
+
+    def restore_session(self) -> None:
+        if self.settings.window_geometry:
+            self.restoreGeometry(QByteArray.fromBase64(self.settings.window_geometry.encode("ascii")))
+
+    # ---- connection -----------------------------------------------------------
+    def start(self) -> None:
+        self._show_offline()
+        self.conn_label.setText(f"  Connecting to {self.settings.describe()} …")
+        self.conn_label.setStyleSheet("")
+        self.rig.start(self.settings.host, self.settings.port, self.settings.poll_ms)
+
+    def _on_connected_changed(self, ok: bool) -> None:
+        if ok:
+            self.conn_label.setText(f"  ● Connected: {self.settings.describe()}")
+            self.conn_label.setStyleSheet(f"color: {OK_COLOR};")
+            if self._msg_error:
+                self.message("")
+        else:
+            self.conn_label.setText("  ○ Not connected")
+            self.conn_label.setStyleSheet(f"color: {ERR_COLOR};")
+            self._show_offline()
+
+    def message(self, text: str, error: bool = False, timeout: float = 0) -> None:
+        self.st_msg.setText(text)
+        self._msg_error = error
+        if timeout:
+            QTimer.singleShot(int(timeout * 1000),
+                              lambda: self.st_msg.text() == text and self.message(""))
+
+    def _show_offline(self) -> None:
+        self.freq.set_state(None, "VFO", "", "", "", False, True)
+        self.smeter.set_rx(None)
+        self.radio_box.set("—")
+        self.txrx_box.set("—")
+        for box in self.level_boxes.values():
+            box.set("—")
+        self.offset_box.set("—")
+        for buttons in (self.mode_buttons, self.band_buttons, self.func_buttons):
+            for b in buttons.values():
+                b.setChecked(False)
+                b.setEnabled(False)
+        for b in (self.b_vfo_a, self.b_vfo_b, self.b_copy, self.b_swap, self.b_split, self.b_atu):
+            b.setChecked(False)
+            b.setEnabled(False)
+        self.setWindowTitle(APP_NAME)
+
+    # ---- capabilities -----------------------------------------------------------
+    def _on_caps(self, caps: RigCaps) -> None:
+        """Show only the controls this rig's backend can do."""
+        self.caps = caps
+        self.radio_box.sample = caps.name or "Unknown"
+        self.radio_box.updateGeometry()
+        self.radio_box.set(caps.name or "Unknown")
+        self.setWindowTitle(f"{APP_NAME} — {caps.name}" if caps.name else APP_NAME)
+
+        # modes, in a sensible order
+        lay = self.mode_row.layout()
+        for b in self.mode_buttons.values():
+            lay.removeWidget(b)
+            b.deleteLater()
+        self.mode_buttons.clear()
+        modes = [m for m in MODE_ORDER if m in caps.modes] + [m for m in caps.modes if m not in MODE_ORDER]
+        for mode in modes:
+            b = PillButton(MODE_LABELS.get(mode, mode), f"Hamlib mode {mode}", checkable=True)
+            b.clicked.connect(lambda _=False, m=mode: self.rig.set_mode(m))
+            self.mode_buttons[mode] = b
+            lay.insertWidget(lay.count() - 1, b)
+
+        for name, lo, _hi, _spot in BANDS:
+            self.band_buttons[name].setVisible(caps.can_receive(lo))
+
+        has_vfo_b = "VFOB" in caps.vfos
+        self.b_vfo_a.setVisible(has_vfo_b)
+        self.b_vfo_b.setVisible(has_vfo_b)
+        self.b_copy.setVisible("CPY" in caps.vfo_ops)
+        self.b_swap.setVisible("XCHG" in caps.vfo_ops)
+        self.b_split.setVisible(has_vfo_b)
+        self.b_atu.setVisible(self.rig.can_atu_tune())
+
+        for name, b in self.func_buttons.items():
+            if name == "PRE":
+                ok = "PREAMP" in caps.set_levels
+            elif name == "ATT":
+                ok = "ATT" in caps.set_levels
+            else:
+                ok = name in caps.set_funcs or name in caps.get_funcs
+            b.setVisible(ok)
+
+        for name, box in self.level_boxes.items():
+            box.setVisible(name in caps.get_levels)
+            box.set_adjustable(name in caps.set_levels and name != "AGC")
+            if box.adjustable:
+                box.setToolTip("Mouse wheel to adjust")
+        self.offset_box.setVisible("RIT" in caps.get_funcs or "XIT" in caps.get_funcs)
+
+    # ---- state ----------------------------------------------------------------------
+    def _on_state(self, s: RigState) -> None:
+        connected = self.rig.is_connected
+        caps = self.caps
+
+        # frequency panel
+        vfo = {"VFOA": "VFO A", "VFOB": "VFO B", "Main": "Main", "Sub": "Sub"}.get(s.vfo, s.vfo or "VFO")
+        label = vfo + (f" · {s.info}" if s.info else "")
+        width = f"{s.passband / 1000:g} kHz" if s.passband else ""
+        right, right_color = "", REFLECTED_COLOR
+        if s.split:
+            right = f"TX {format_freq(s.split_freq)}" if s.split_freq else "SPLIT"
+            right_color = WARN_COLOR
+        elif s.funcs.get("RIT") and s.rit:
+            right = f"RIT {fmt_offset(s.rit)}"
+        elif s.funcs.get("XIT") and s.xit:
+            right = f"XIT {fmt_offset(s.xit)}"
+        self.freq.set_state(s.freq, label, MODE_LABELS.get(s.mode, s.mode), width, right, s.ptt,
+                            not connected, right_color)
+
+        # meter
+        if s.ptt:
+            self.smeter.set_tx(s.power_w, s.max_power_w)
+        else:
+            self.smeter.set_rx(s.strength)
+        self.txrx_box.set("TX" if s.ptt else "RX", BAD_COLOR if s.ptt else GOOD_COLOR)
+
+        # read-outs
+        for name, box in self.level_boxes.items():
+            box.setVisible(name in caps.get_levels and f"level:{name}" not in self.rig.dropped)
+            v = s.levels.get(name)
+            if v is None:
+                box.set("—")
+            elif name == "RFPOWER" and s.max_power_w:
+                box.set(f"{v * s.max_power_w:.0f} W", FORWARD_COLOR)
+            elif name in PERCENT_LEVELS:
+                box.set(f"{v * 100:.0f} %")
+            elif name == "KEYSPD":
+                box.set(f"{v:.0f} wpm")
+            elif name == "AGC":
+                box.set(AGC_NAMES.get(int(v), str(int(v))))
+            else:
+                box.set(f"{v:g}")
+        offsets = []
+        if "RIT" in caps.get_funcs:
+            offsets.append(fmt_offset(s.rit) if s.funcs.get("RIT") else "off")
+        if "XIT" in caps.get_funcs and s.funcs.get("XIT"):
+            offsets.append("X " + fmt_offset(s.xit))
+        self.offset_box.set(" / ".join(offsets) if offsets else "—")
+
+        # buttons
+        for b in (self.b_vfo_a, self.b_vfo_b, self.b_copy, self.b_swap, self.b_split, self.b_atu):
+            b.setEnabled(connected)
+        self.b_vfo_a.setChecked(s.vfo == "VFOA")
+        self.b_vfo_b.setChecked(s.vfo == "VFOB")
+        self.b_split.setChecked(s.split)
+        for mode, b in self.mode_buttons.items():
+            b.setEnabled(connected)
+            b.setChecked(mode == s.mode)
+        band = band_of(s.freq)
+        for name, b in self.band_buttons.items():
+            b.setEnabled(connected)
+            b.setChecked(name == band)
+        if band and s.freq and s.mode:
+            self.settings.remember_band(band, s.freq, s.mode)
+        for name, b in self.func_buttons.items():
+            if name == "PRE":
+                on = bool(s.levels.get("PREAMP"))
+            elif name == "ATT":
+                on = bool(s.levels.get("ATT"))
+            else:
+                on = bool(s.funcs.get(name))
+            b.setChecked(on)
+            b.setEnabled(connected and (name in ("PRE", "ATT") or name in caps.set_funcs))
+
+    def _on_refused(self, model: int, kinds: set) -> None:
+        self.settings.set_refused(model, kinds)
+        self.settings.save()
+
+    # ---- actions -----------------------------------------------------------------
+    def _set_vfo(self, vfo: str) -> None:
+        self.rig.set_vfo(vfo)
+
+    def atu_tune(self) -> None:
+        if self.rig.is_connected and self.rig.can_atu_tune():
+            self.rig.atu_tune()
+            self.message("ATU tune started", timeout=4)
+
+    def _toggle_func(self, name: str, on: bool) -> None:
+        if name == "PRE":
+            self.rig.set_level("PREAMP", (self.caps.preamp or [1])[0] if on else 0)
+        elif name == "ATT":
+            self.rig.set_level("ATT", (self.caps.attenuator or [1])[0] if on else 0)
+        else:
+            self.rig.set_func(name, on)
+
+    def _nudge_level(self, name: str, steps: int) -> None:
+        s = self.rig.state
+        v = s.levels.get(name)
+        if v is None:
+            return
+        if name in PERCENT_LEVELS:
+            v = min(1.0, max(0.0, round(v * 100 + steps) / 100))
+        else:
+            lo, hi, step = self.caps.level_ranges.get(name, (0, 0, 0))
+            v += steps * (step or 1)
+            if hi > lo:
+                v = min(hi, max(lo, v))
+        self.rig.set_level(name, v)
+
+    def _tune_by(self, hz: int) -> None:
+        f = self.rig.state.freq
+        if f is not None and self.rig.is_connected:
+            self.rig.set_freq(f + hz)
+
+    def go_band(self, band: str) -> None:
+        spot = self.settings.band_spot(band)
+        if spot is None:
+            spot = next(s for n, *_r, s in BANDS if n == band)
+        hz, mode = spot
+        cur = band_of(self.rig.state.freq)
+        if cur and self.rig.state.freq and self.rig.state.mode:
+            self.settings.remember_band(cur, self.rig.state.freq, self.rig.state.mode)
+        self.rig.set_freq(hz)
+        if mode in self.caps.modes and mode != self.rig.state.mode:
+            self.rig.set_mode(mode)
+
+    def enter_frequency(self) -> None:
+        if not self.rig.is_connected:
+            return
+        cur = self.rig.state.freq
+        text, ok = QInputDialog.getText(self, "Frequency", "Frequency (MHz, kHz or Hz):",
+                                        text=f"{cur / 1e6:.6f}".rstrip("0").rstrip(".") if cur else "")
+        if not ok:
+            return
+        hz = parse_freq(text)
+        if hz is None:
+            self.message(f"'{text}' isn't a frequency", error=True, timeout=5)
+        elif not self.caps.can_receive(hz):
+            self.message(f"{format_freq(hz)} MHz is outside this radio's range", error=True, timeout=5)
+        else:
+            self.rig.set_freq(hz)
+
+    def open_setup(self) -> None:
+        dlg = SetupDialog(self.settings, self)
+        if dlg.exec():
+            new = dlg.result_settings()
+            reconnect = (new.host, new.port, new.poll_ms) != (self.settings.host, self.settings.port,
+                                                               self.settings.poll_ms)
+            self.settings = new
+            self.settings.save()
+            if reconnect:
+                self.start()
+
+    def set_on_top(self, on: bool) -> None:
+        self.settings.always_on_top = on
+        geo = self.saveGeometry()
+        self.setWindowFlag(Qt.WindowType.WindowStaysOnTopHint, on)
+        self.restoreGeometry(geo)
+        self.show()
+
+    def about(self) -> None:
+        QMessageBox.about(self, f"About {APP_NAME}",
+                          f"<b>{APP_NAME}</b> {__version__}<br>"
+                          "Shows and controls a radio through Hamlib's rigctld.<br><br>"
+                          "Steve Meuse, N1JFU<br>Licensed under the GNU GPL v3.")
+
+    def closeEvent(self, e) -> None:
+        self.rig.stop()
+        if self.conn_override and (self.settings.host, self.settings.port) == self.conn_override[1]:
+            # --host / --port were for this run only
+            self.settings.host, self.settings.port = self.conn_override[0]
+        self.settings.window_geometry = bytes(self.saveGeometry().toBase64()).decode("ascii")
+        self.settings.save()
+        super().closeEvent(e)
+
+
+def main() -> int:
+    app = QApplication(sys.argv)
+    app.setApplicationName("mp-rig-display")
+    app.setApplicationDisplayName(APP_NAME)
+    app.setDesktopFileName("mp-rig-display")
+    app.setWindowIcon(QIcon.fromTheme("mp-rig-display"))
+    settings = Settings.load()
+    saved = (settings.host, settings.port)
+    args = sys.argv[1:]
+    # --host H --port P override the saved connection for this run
+    for flag in ("--host", "--port"):
+        if flag in args and args.index(flag) + 1 < len(args):
+            v = args[args.index(flag) + 1]
+            if flag == "--host":
+                settings.host = v
+            elif re.fullmatch(r"\d+", v):
+                settings.port = int(v)
+    w = MainWindow(settings)
+    if (settings.host, settings.port) != saved:
+        w.conn_override = (saved, (settings.host, settings.port))
+    w.restore_session()
+    if settings.always_on_top:
+        w.setWindowFlag(Qt.WindowType.WindowStaysOnTopHint, True)
+    w.show()
+    w.start()
+    return app.exec()

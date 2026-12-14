@@ -1,0 +1,334 @@
+"""Custom painted widgets on the dark canvas: the big frequency display, the
+S-meter / power bar and the level boxes."""
+
+from __future__ import annotations
+
+import math
+import time
+
+from PyQt6.QtCore import QPointF, QRectF, QSize, Qt, pyqtSignal
+from PyQt6.QtGui import QColor, QFont, QFontMetrics, QLinearGradient, QPainter, QPen
+from PyQt6.QtWidgets import QSizePolicy, QWidget
+
+from .hamlib import format_freq, s_units
+from .style import (BAD_COLOR, DIM_TEXT, FORWARD_COLOR, GOOD_COLOR, OFFLINE, REFLECTED_COLOR,
+                    RING_COLOR, TEXT_COLOR, TICK_TEXT, TRACK_COLOR, ReadoutBox, big_font,
+                    paint_panel)
+
+
+def _small(base: QFont) -> QFont:
+    f = QFont(base)
+    f.setPointSizeF(max(base.pointSizeF() * 0.85, 6))
+    return f
+
+
+class FrequencyDisplay(QWidget):
+    """The VFO read-out: a small grey label row, the frequency in a very large
+    bold face, and a second line with mode, filter width, split and RIT.
+
+    Spin the mouse wheel over a digit to tune by that digit's place value;
+    the digit under the pointer is underlined. Double-click to type a frequency."""
+
+    tuneRequested = pyqtSignal(int)          # new frequency in Hz
+    editRequested = pyqtSignal()
+
+    SCALE = 4.2
+
+    def __init__(self, parent=None):
+        super().__init__(parent)
+        self.freq: int | None = None
+        self.label = "VFO A"
+        self.mode = ""
+        self.width_text = ""
+        self.right_text = ""          # e.g. "TX 14.076.000" when split
+        self.right_color = REFLECTED_COLOR
+        self.tx = False
+        self.dim = True
+        self._digits: list[tuple[QRectF, int]] = []   # rect, place value in Hz
+        self._hover: int | None = None
+        self.setMouseTracking(True)
+        self.setSizePolicy(QSizePolicy.Policy.Expanding, QSizePolicy.Policy.Fixed)
+        self.setToolTip("Mouse wheel over a digit tunes by that digit · double-click to enter a frequency")
+
+    def _big(self) -> QFont:
+        return big_font(self.font(), self.SCALE)
+
+    def _sub(self) -> QFont:
+        return big_font(self.font(), 1.6)
+
+    def sizeHint(self) -> QSize:
+        fm_b, fm_s, fm_m = QFontMetrics(self._big()), QFontMetrics(self.font()), QFontMetrics(self._sub())
+        w = fm_b.horizontalAdvance("8888.888.888") + 40
+        return QSize(w, fm_s.height() + fm_b.height() + fm_m.height() + 18)
+
+    def minimumSizeHint(self) -> QSize:
+        return self.sizeHint()
+
+    def set_state(self, freq: int | None, label: str, mode: str, width_text: str, right_text: str,
+                  tx: bool, dim: bool, right_color: QColor = REFLECTED_COLOR) -> None:
+        new = (freq, label, mode, width_text, right_text, tx, dim, right_color)
+        old = (self.freq, self.label, self.mode, self.width_text, self.right_text, self.tx, self.dim,
+               self.right_color)
+        if new != old:
+            (self.freq, self.label, self.mode, self.width_text, self.right_text, self.tx, self.dim,
+             self.right_color) = new
+            self.update()
+
+    def _place_at(self, pos: QPointF) -> int | None:
+        for r, place in self._digits:
+            if r.adjusted(-1, 0, 1, 0).contains(pos):
+                return place
+        return None
+
+    def mouseMoveEvent(self, e) -> None:
+        place = self._place_at(e.position())
+        if place != self._hover:
+            self._hover = place
+            self.setCursor(Qt.CursorShape.SizeVerCursor if place else Qt.CursorShape.ArrowCursor)
+            self.update()
+
+    def leaveEvent(self, e) -> None:
+        self._hover = None
+        self.update()
+        super().leaveEvent(e)
+
+    def wheelEvent(self, e) -> None:
+        place = self._place_at(e.position())
+        if place is None or self.freq is None or self.dim:
+            e.ignore()
+            return
+        steps = e.angleDelta().y() / 120
+        if steps:
+            # round to the digit so tuning by 1 kHz lands on whole kHz
+            base = (self.freq // place) * place if steps > 0 else -(-self.freq // place) * place
+            self.tuneRequested.emit(max(0, int(base + round(steps) * place)))
+        e.accept()
+
+    def mouseDoubleClickEvent(self, _e) -> None:
+        self.editRequested.emit()
+
+    def paintEvent(self, _e) -> None:
+        p = QPainter(self)
+        p.setRenderHint(QPainter.RenderHint.Antialiasing)
+        r = QRectF(self.rect()).adjusted(1, 1, -1, -1)
+        border = QPen(BAD_COLOR, 2) if self.tx else None
+        paint_panel(p, r, border=border)
+        small = QFont(self.font())
+        fm_s = QFontMetrics(small)
+        big = self._big()
+        fm_b = QFontMetrics(big)
+        sub = self._sub()
+        fm_m = QFontMetrics(sub)
+        x, y = r.left() + 14, r.top() + 6
+
+        # label row
+        p.setFont(small)
+        p.setPen(DIM_TEXT)
+        p.drawText(QPointF(x, y + fm_s.ascent()), self.label.upper())
+        if self.tx:
+            p.setPen(BAD_COLOR)
+            p.drawText(QRectF(r.left(), y, r.width() - 14, fm_s.height()),
+                       Qt.AlignmentFlag.AlignRight, "TRANSMIT")
+        y += fm_s.height()
+
+        # frequency, character by character so each digit has a rect to tune
+        text = format_freq(self.freq) if self.freq is not None else "—.———.———"
+        p.setFont(big)
+        color = OFFLINE if self.dim else (BAD_COLOR if self.tx else FORWARD_COLOR)
+        self._digits = []
+        total = fm_b.horizontalAdvance(text)
+        cx = x
+        digits_left = sum(ch.isdigit() for ch in text)
+        base_y = y + fm_b.ascent()
+        for ch in text:
+            w = fm_b.horizontalAdvance(ch)
+            if ch.isdigit() and self.freq is not None:
+                digits_left -= 1
+                place = 10 ** digits_left
+                rect = QRectF(cx, y + 4, w, fm_b.height() - 8)
+                self._digits.append((rect, place))
+                if place == self._hover and not self.dim:
+                    p.setPen(QPen(REFLECTED_COLOR, 3))
+                    p.drawLine(QPointF(cx + 2, base_y + 6), QPointF(cx + w - 2, base_y + 6))
+            p.setPen(color)
+            p.drawText(QPointF(cx, base_y), ch)
+            cx += w
+        p.setFont(small)
+        p.setPen(DIM_TEXT)
+        p.drawText(QPointF(x + total + 8, base_y), "MHz")
+        y += fm_b.height()
+
+        # mode, width ... split / RIT
+        p.setFont(sub)
+        p.setPen(OFFLINE if self.dim else REFLECTED_COLOR)
+        p.drawText(QPointF(x, y + fm_m.ascent()), self.mode or "—")
+        mx = x + fm_m.horizontalAdvance(self.mode or "—") + 14
+        if self.width_text:
+            p.setFont(small)
+            p.setPen(DIM_TEXT)
+            p.drawText(QPointF(mx, y + fm_m.ascent()), self.width_text)
+        if self.right_text:
+            p.setFont(sub)
+            p.setPen(OFFLINE if self.dim else self.right_color)
+            p.drawText(QRectF(r.left(), y, r.width() - 14, fm_m.height()),
+                       Qt.AlignmentFlag.AlignRight | Qt.AlignmentFlag.AlignVCenter, self.right_text)
+        p.end()
+
+
+class SMeter(QWidget):
+    """S-meter while receiving (S1…S9 then +dB, with a falling peak marker),
+    power in watts while transmitting."""
+
+    S9_FRAC = 0.6         # S9 sits at 60 % of the scale; +60 dB at the end
+
+    def __init__(self, parent=None):
+        super().__init__(parent)
+        self.db: float | None = None
+        self.watts: float | None = None
+        self.full_w = 100.0
+        self.tx = False
+        self.peak_db: float | None = None
+        self._peak_t = 0.0
+        self.setSizePolicy(QSizePolicy.Policy.Expanding, QSizePolicy.Policy.Fixed)
+
+    def sizeHint(self) -> QSize:
+        fm = QFontMetrics(self.font())
+        return QSize(420, fm.height() + QFontMetrics(_small(self.font())).height() + 22)
+
+    def minimumSizeHint(self) -> QSize:
+        return QSize(260, self.sizeHint().height())
+
+    def set_rx(self, db: float | None) -> None:
+        self.tx, self.db = False, db
+        now = time.monotonic()
+        if db is not None:
+            # hold the peak a second, then let it fall 10 dB/s
+            if self.peak_db is None or db >= self.peak_db:
+                self.peak_db, self._peak_t = db, now
+            elif now - self._peak_t > 1.0:
+                self.peak_db = max(db, self.peak_db - 10 * (now - self._peak_t - 1.0))
+                self._peak_t = now - 1.0
+        else:
+            self.peak_db = None
+        self.update()
+
+    def set_tx(self, watts: float | None, full_w: float | None) -> None:
+        self.tx, self.watts = True, watts
+        if full_w:
+            self.full_w = full_w
+        self.update()
+
+    @classmethod
+    def frac_db(cls, db: float) -> float:
+        if db <= 0:
+            return max(0.0, (db + 54) / 54) * cls.S9_FRAC
+        return cls.S9_FRAC + min(db, 60) / 60 * (1 - cls.S9_FRAC)
+
+    def _value_text(self) -> str:
+        if self.tx:
+            return "—" if self.watts is None else f"{self.watts:.0f} W"
+        return "—" if self.db is None else s_units(self.db)
+
+    def paintEvent(self, _e) -> None:
+        p = QPainter(self)
+        p.setRenderHint(QPainter.RenderHint.Antialiasing)
+        outer = QRectF(self.rect()).adjusted(1, 1, -1, -1)
+        paint_panel(p, outer)
+        fm = QFontMetrics(self.font())
+        small = _small(self.font())
+        sfm = QFontMetrics(small)
+        bold = QFont(self.font())
+        bold.setBold(True)
+        value_w = QFontMetrics(bold).horizontalAdvance("S9+60") + 20
+        label_w = fm.horizontalAdvance("S-METER") + 22
+        x0, x1 = outer.left() + label_w, outer.right() - value_w
+        bar_h = fm.height() - 2
+        top = outer.top() + 8
+
+        p.setFont(self.font())
+        p.setPen(DIM_TEXT)
+        p.drawText(QRectF(outer.left() + 10, top, label_w, bar_h), Qt.AlignmentFlag.AlignVCenter,
+                   "POWER" if self.tx else "S-METER")
+        p.setFont(bold)
+        p.setPen(BAD_COLOR if self.tx else TEXT_COLOR)
+        p.drawText(QRectF(x1, top, value_w - 10, bar_h),
+                   Qt.AlignmentFlag.AlignVCenter | Qt.AlignmentFlag.AlignRight, self._value_text())
+
+        track = QRectF(x0, top, x1 - x0, bar_h)
+        p.setPen(Qt.PenStyle.NoPen)
+        p.setBrush(TRACK_COLOR)
+        p.drawRoundedRect(track, 4, 4)
+
+        if self.tx:
+            frac = 0.0 if self.watts is None else max(0.0, min(self.watts / self.full_w, 1.0))
+            stops = [(0.0, FORWARD_COLOR)]
+        else:
+            frac = 0.0 if self.db is None else self.frac_db(self.db)
+            stops = [(0.0, GOOD_COLOR), (self.S9_FRAC, BAD_COLOR)]
+        w = track.width() * frac
+        if w > 0.5:
+            # green to S9, red beyond it; a single colour when transmitting
+            for i, (start, color) in enumerate(stops):
+                end = stops[i + 1][0] if i + 1 < len(stops) else 1.0
+                seg_l = x0 + track.width() * start
+                seg_r = min(x0 + w, x0 + track.width() * end)
+                if seg_r <= seg_l:
+                    continue
+                grad = QLinearGradient(track.topLeft(), track.bottomLeft())
+                grad.setColorAt(0, color.lighter(120))
+                grad.setColorAt(1, color)
+                p.setBrush(grad)
+                p.drawRoundedRect(QRectF(seg_l, top, max(seg_r - seg_l, 6), bar_h), 4, 4)
+        if not self.tx and self.peak_db is not None:
+            px = x0 + track.width() * self.frac_db(self.peak_db)
+            p.setPen(QPen(TEXT_COLOR, 2))
+            p.drawLine(QPointF(px, top - 3), QPointF(px, top + bar_h + 3))
+
+        p.setFont(small)
+        if self.tx:
+            step = _nice_step(self.full_w)
+            ticks = [(i * step / self.full_w, f"{i * step:g}") for i in range(int(self.full_w / step) + 1)]
+            ticks[-1] = (ticks[-1][0], ticks[-1][1] + " W")
+        else:
+            ticks = [(self.frac_db((s - 9) * 6), str(s)) for s in (1, 3, 5, 7, 9)]
+            ticks += [(self.frac_db(d), f"+{d}") for d in (20, 40, 60)]
+        ty = top + bar_h + 4
+        for frac_t, text in ticks:
+            tx = x0 + track.width() * frac_t
+            p.setPen(QPen(RING_COLOR, 1))
+            p.drawLine(QPointF(tx, ty), QPointF(tx, ty + 3))
+            tw = sfm.horizontalAdvance(text)
+            p.setPen(TICK_TEXT)
+            p.drawText(QPointF(min(max(tx - tw / 2, x0), x1 - tw), ty + 3 + sfm.ascent()), text)
+        p.end()
+
+
+def _nice_step(full: float, n: int = 5) -> float:
+    step = full / n
+    mag = 10 ** math.floor(math.log10(step))
+    for m in (1, 2, 2.5, 5, 10):
+        if step <= m * mag:
+            return m * mag
+    return step
+
+
+class LevelBox(ReadoutBox):
+    """A read-out the mouse wheel adjusts (AF gain, RF power, keyer speed …)."""
+
+    wheeled = pyqtSignal(int)        # +1 / −1 per notch
+
+    def __init__(self, label: str, sample: str = "100 %", adjustable: bool = False, parent=None):
+        super().__init__(label, sample, parent)
+        self.adjustable = adjustable
+
+    def set_adjustable(self, on: bool) -> None:
+        self.adjustable = on
+        self.setCursor(Qt.CursorShape.SizeVerCursor if on else Qt.CursorShape.ArrowCursor)
+
+    def wheelEvent(self, e) -> None:
+        steps = round(e.angleDelta().y() / 120)
+        if self.adjustable and steps:
+            self.wheeled.emit(steps)
+            e.accept()
+        else:
+            e.ignore()
