@@ -179,7 +179,7 @@ class RigClient(QObject):
     connectedChanged = pyqtSignal(bool)
     capsChanged = pyqtSignal(object)        # RigCaps
     stateChanged = pyqtSignal(object)       # RigState (the same object, updated in place)
-    statusMessage = pyqtSignal(str)
+    statusMessage = pyqtSignal(str)        # notes for the status bar; "" clears them
     errorOccurred = pyqtSignal(str)
     droppedChanged = pyqtSignal(int, object)   # model number, set of refused queries
 
@@ -378,7 +378,6 @@ class RigClient(QObject):
     def _try_connect(self) -> None:
         if not self._want or self._sock.state() != QAbstractSocket.SocketState.UnconnectedState:
             return
-        self.statusMessage.emit(f"Connecting to rigctld at {self.address} …")
         self._sock.connectToHost(self._host, self._port)
 
     def _set_connected(self, value: bool) -> None:
@@ -396,7 +395,7 @@ class RigClient(QObject):
         self.caps = RigCaps()
         self.state = RigState()
         self._set_connected(True)
-        self.statusMessage.emit(f"Connected to rigctld at {self.address}")
+        self.statusMessage.emit("")       # the status bar's connection label says the rest
         self._queue.append(("dump_state", "+\\dump_state", False))
         self._queue.append(("dump_caps", "+\\dump_caps", False))
         self._queue.append(("info", "+\\get_info", False))
@@ -515,7 +514,7 @@ class RigClient(QObject):
         except (IndexError, ValueError):
             code = 0
         if took > self.SLOW_MS / 1000:
-            self.statusMessage.emit(f"Connected to rigctld at {self.address}")
+            self.statusMessage.emit("")   # clear "Waiting for the radio …"
         if code != 0:
             self._on_failure(kind, line, is_set, code)
         elif not is_set and not self._stale(kind, seq):

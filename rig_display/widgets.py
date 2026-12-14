@@ -31,6 +31,7 @@ class FrequencyDisplay(QWidget):
 
     tuneRequested = pyqtSignal(int)          # new frequency in Hz
     editRequested = pyqtSignal()
+    sizeHintChanged = pyqtSignal()           # the content got wider or narrower
 
     SCALE = 4.2
 
@@ -44,11 +45,29 @@ class FrequencyDisplay(QWidget):
         self.right_color = REFLECTED_COLOR
         self.tx = False
         self.dim = True
+        self.read_only = False        # Minimal layout: show only, no tuning
+        self.show_txrx = False        # Minimal layout: RX / TX / OFFLINE in the corner
         self._digits: list[tuple[QRectF, int]] = []   # rect, place value in Hz
         self._hover: int | None = None
         self.setMouseTracking(True)
         self.setSizePolicy(QSizePolicy.Policy.Expanding, QSizePolicy.Policy.Fixed)
-        self.setToolTip("Mouse wheel over a digit tunes by that digit · double-click to enter a frequency")
+        self.setToolTip(self.TUNE_TIP)
+
+    TUNE_TIP = "Mouse wheel over a digit tunes by that digit · double-click to enter a frequency"
+
+    def set_read_only(self, on: bool) -> None:
+        """Informational display: the wheel and double-click do nothing."""
+        self.read_only = on
+        self._hover = None
+        self.setCursor(Qt.CursorShape.ArrowCursor)
+        self.setToolTip("" if on else self.TUNE_TIP)
+        self.update()
+
+    def set_show_txrx(self, on: bool) -> None:
+        if on != self.show_txrx:
+            self.show_txrx = on
+            self.updateGeometry()
+            self.update()
 
     def _big(self) -> QFont:
         return big_font(self.font(), self.SCALE)
@@ -56,10 +75,27 @@ class FrequencyDisplay(QWidget):
     def _sub(self) -> QFont:
         return big_font(self.font(), 1.6)
 
+    PAD = 14          # left and right inside the panel
+
+    def _freq_sample(self) -> str:
+        """The widest frequency to leave room for: two MHz digits (all of HF and
+        6 m), or as many as the present frequency has."""
+        digits = max(2, len(str(self.freq // 1_000_000))) if self.freq else 2
+        return "8" * digits + ".888.888"
+
     def sizeHint(self) -> QSize:
         fm_b, fm_s, fm_m = QFontMetrics(self._big()), QFontMetrics(self.font()), QFontMetrics(self._sub())
-        w = fm_b.horizontalAdvance("8888.888.888") + 40
-        return QSize(w, fm_s.height() + fm_b.height() + fm_m.height() + 18)
+        bold = QFont(self.font())
+        bold.setBold(True)
+        # row 1: label ... corner; row 2: frequency + MHz; row 3: mode width ... split / RIT
+        label_w = fm_s.horizontalAdvance(self.label.upper()) + 24 + \
+            QFontMetrics(bold).horizontalAdvance("TRANSMIT" if not self.show_txrx else "OFFLINE")
+        freq_w = fm_b.horizontalAdvance(self._freq_sample()) + 8 + fm_s.horizontalAdvance("MHz")
+        sub_w = fm_m.horizontalAdvance(self.mode or "—") + 14 + fm_s.horizontalAdvance(self.width_text)
+        if self.right_text:
+            sub_w += 24 + fm_m.horizontalAdvance(self.right_text)
+        w = max(label_w, freq_w, sub_w) + 2 * self.PAD + 2
+        return QSize(int(w), fm_s.height() + fm_b.height() + fm_m.height() + 18)
 
     def minimumSizeHint(self) -> QSize:
         return self.sizeHint()
@@ -70,8 +106,12 @@ class FrequencyDisplay(QWidget):
         old = (self.freq, self.label, self.mode, self.width_text, self.right_text, self.tx, self.dim,
                self.right_color)
         if new != old:
+            before = self.sizeHint()
             (self.freq, self.label, self.mode, self.width_text, self.right_text, self.tx, self.dim,
              self.right_color) = new
+            if self.sizeHint() != before:
+                self.updateGeometry()
+                self.sizeHintChanged.emit()
             self.update()
 
     def _place_at(self, pos: QPointF) -> int | None:
@@ -81,6 +121,8 @@ class FrequencyDisplay(QWidget):
         return None
 
     def mouseMoveEvent(self, e) -> None:
+        if self.read_only:
+            return
         place = self._place_at(e.position())
         if place != self._hover:
             self._hover = place
@@ -94,7 +136,7 @@ class FrequencyDisplay(QWidget):
 
     def wheelEvent(self, e) -> None:
         place = self._place_at(e.position())
-        if place is None or self.freq is None or self.dim:
+        if place is None or self.freq is None or self.dim or self.read_only:
             e.ignore()
             return
         steps = e.angleDelta().y() / 120
@@ -105,7 +147,8 @@ class FrequencyDisplay(QWidget):
         e.accept()
 
     def mouseDoubleClickEvent(self, _e) -> None:
-        self.editRequested.emit()
+        if not self.read_only:
+            self.editRequested.emit()
 
     def paintEvent(self, _e) -> None:
         p = QPainter(self)
@@ -125,10 +168,24 @@ class FrequencyDisplay(QWidget):
         p.setFont(small)
         p.setPen(DIM_TEXT)
         p.drawText(QPointF(x, y + fm_s.ascent()), self.label.upper())
-        if self.tx:
-            p.setPen(BAD_COLOR)
+        corner, corner_color = "", DIM_TEXT
+        if self.show_txrx:
+            bold = QFont(small)
+            bold.setBold(True)
+            p.setFont(bold)
+            if self.dim:
+                corner, corner_color = "OFFLINE", OFFLINE
+            elif self.tx:
+                corner, corner_color = "TX", BAD_COLOR
+            else:
+                corner, corner_color = "RX", GOOD_COLOR
+        elif self.tx:
+            corner, corner_color = "TRANSMIT", BAD_COLOR
+        if corner:
+            p.setPen(corner_color)
             p.drawText(QRectF(r.left(), y, r.width() - 14, fm_s.height()),
-                       Qt.AlignmentFlag.AlignRight, "TRANSMIT")
+                       Qt.AlignmentFlag.AlignRight, corner)
+            p.setFont(small)
         y += fm_s.height()
 
         # frequency, character by character so each digit has a rect to tune

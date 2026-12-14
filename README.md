@@ -5,7 +5,7 @@ mode, filter width, VFO, split, S-meter / power, gains, keyer speed, RIT/XIT, mo
 and puts the common controls on buttons. Same look as MP Power Meter and
 MP Rotor Control.
 
-Prototype, version 0.0.2.
+Prototype, version 0.0.3.
 
 ## Run
 
@@ -16,8 +16,11 @@ Connects to `localhost:4532` by default (Main ▸ Setup to change it).
 ## Using it
 
 * **Layouts** (View menu, or right-click): **Full** (Ctrl+Shift+1) shows everything;
-  **Compact** (Ctrl+Shift+2) is just the VFO buttons, the frequency panel and small
-  mode and band buttons. Each layout remembers its own window size.
+  **Compact** (Ctrl+Shift+2) is just the VFO buttons, the frequency panel (with an
+  RX / TX / OFFLINE indicator) and small mode and band buttons; **Minimal** (Ctrl+Shift+3) is the frequency panel alone
+  (frequency, mode, filter width and an RX / TX / OFFLINE indicator), for
+  information only: it doesn't tune, and the window is always just big enough for
+  what it shows. Full and Compact remember their own window sizes.
 
 * **Frequency**: spin the mouse wheel over a digit to tune by that digit; the digit
   under the pointer is underlined. Double-click (or Ctrl+F) to type a frequency

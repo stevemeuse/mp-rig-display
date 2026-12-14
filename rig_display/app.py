@@ -56,9 +56,11 @@ LEVELS = [("RFPOWER", "Power", "100 W"), ("AF", "AF Gain", "100 %"), ("RF", "RF 
 
 # View ▸ Layout: Full is everything; Compact is the VFO panel, its buttons and
 # small mode / band buttons.
+# Minimal is the frequency panel alone, for information only.
 LAYOUTS = (("full", "&Full", "Ctrl+Shift+1"),
-           ("compact", "&Compact", "Ctrl+Shift+2"))
-DEFAULT_SIZES = {"full": QSize(1000, 470), "compact": QSize(560, 0)}
+           ("compact", "&Compact", "Ctrl+Shift+2"),
+           ("minimal", "M&inimal", "Ctrl+Shift+3"))
+DEFAULT_SIZES = {"full": QSize(1000, 470), "compact": QSize(560, 0)}   # Minimal fits its contents
 
 OK_COLOR = GOOD_COLOR.name()
 ERR_COLOR = BAD_COLOR.name()
@@ -128,7 +130,9 @@ class MainWindow(QMainWindow):
         canvas.setAutoFillBackground(True)
 
         # top row: VFO A / B, A=B, Split ... radio name, RX/TX
-        top = QHBoxLayout()
+        self.top_row = QWidget()
+        top = QHBoxLayout(self.top_row)
+        top.setContentsMargins(0, 0, 0, 0)
         top.setSpacing(4)
         self.b_vfo_a = PillButton("VFO A", "Receive on VFO A", checkable=True)
         self.b_vfo_b = PillButton("VFO B", "Receive on VFO B", checkable=True)
@@ -161,6 +165,7 @@ class MainWindow(QMainWindow):
         self.freq = FrequencyDisplay()
         self.freq.tuneRequested.connect(self.rig.set_freq)
         self.freq.editRequested.connect(self.enter_frequency)
+        self.freq.sizeHintChanged.connect(self._refit)
         self.smeter = SMeter()
         left = QVBoxLayout()
         left.setSpacing(6)
@@ -208,12 +213,14 @@ class MainWindow(QMainWindow):
         outer.setContentsMargins(8, 8, 8, 8)
         outer.setSpacing(10)
         self.outer = outer
-        outer.addLayout(top)
+        outer.addWidget(self.top_row)
         outer.addLayout(mid)
         self.row_labels: list[QLabel] = []
         self.func_panel = self._labelled("Functions", self.func_row)
-        for label, row in (("Mode", self.mode_row), ("Band", self.band_row)):
-            outer.addWidget(self._labelled(label, row))
+        self.mode_panel = self._labelled("Mode", self.mode_row)
+        self.band_panel = self._labelled("Band", self.band_row)
+        outer.addWidget(self.mode_panel)
+        outer.addWidget(self.band_panel)
         outer.addWidget(self.func_panel)
         outer.addStretch(1)
         canvas.setContextMenuPolicy(Qt.ContextMenuPolicy.CustomContextMenu)
@@ -299,8 +306,9 @@ class MainWindow(QMainWindow):
 
     def _context_menu(self, pos) -> None:
         menu = QMenu(self)
-        menu.addAction("Enter frequency…", self.enter_frequency)
-        menu.addSeparator()
+        if self._layout != "minimal":
+            menu.addAction("Enter frequency…", self.enter_frequency)
+            menu.addSeparator()
         for key, *_ in LAYOUTS:
             menu.addAction(self.layout_actions[key])
         menu.addSeparator()
@@ -318,16 +326,23 @@ class MainWindow(QMainWindow):
         return self._layout == "compact"
 
     def set_layout(self, key: str) -> None:
-        """Full: everything. Compact: VFO buttons, the frequency panel and small
-        mode / band buttons; no S-meter, read-outs or function buttons."""
+        """Full: everything. Compact: VFO buttons, the frequency panel (with an
+        RX/TX corner) and small mode / band buttons; no S-meter, read-outs or
+        function buttons.
+        Minimal: the frequency panel alone, read-only, with an RX/TX corner."""
         if key not in dict((k, 1) for k, *_ in LAYOUTS):
             key = "full"
         if self._layout is not None and self._layout != key:
             self._remember_size(self._layout)
         self._layout = self.settings.layout = key
-        compact = key == "compact"
+        compact, minimal, full = key == "compact", key == "minimal", key == "full"
         for w in (self.radio_box, self.txrx_box, self.smeter, self.levels_panel, self.func_panel):
-            w.setVisible(not compact)
+            w.setVisible(full)
+        for w in (self.top_row, self.mode_panel, self.band_panel):
+            w.setVisible(not minimal)
+        self.statusBar().setVisible(not minimal)
+        self.freq.set_read_only(minimal)
+        self.freq.set_show_txrx(not full)      # RX / TX / OFFLINE in the panel's corner
         for lab in self.row_labels:
             lab.setVisible(not compact)
         for b in self.mode_buttons.values():
@@ -335,15 +350,16 @@ class MainWindow(QMainWindow):
         for name, b in self.band_buttons.items():
             b.setText(self._band_text(name, compact))
             b.set_compact(compact)
-        self.outer.setSpacing(6 if compact else 10)
-        m = 6 if compact else 8
+        self.outer.setSpacing(10 if full else 6)
+        m = 8 if full else 6
         self.outer.setContentsMargins(m, m, m, m)
         self.layout_actions[key].setChecked(True)
         # let the layouts settle before sizing the window to them
         QTimer.singleShot(0, lambda: self._size_for_layout(key))
 
     def _size_for_layout(self, key: str) -> None:
-        """Full is freely resizable; Compact is only as tall as its contents.
+        """Full is freely resizable; Compact is only as tall as its contents, and
+        Minimal is exactly the size of the frequency panel's contents.
         Only the size changes: the window stays where it is."""
         if key != self._layout:
             return
@@ -351,7 +367,10 @@ class MainWindow(QMainWindow):
             self.showNormal()
         self.centralWidget().layout().activate()
         hint = self.minimumSizeHint()
-        if key == "compact":
+        if key == "minimal":
+            self.setFixedSize(hint)
+            return
+        if key != "full":
             self.setMinimumWidth(hint.width())
             self.setMaximumWidth(16777215)
             self.setFixedHeight(hint.height())
@@ -363,9 +382,16 @@ class MainWindow(QMainWindow):
         if not isinstance(size, QSize):
             size = default
         self.resize(max(size.width(), hint.width()),
-                    hint.height() if key == "compact" else max(size.height(), hint.height()))
+                    hint.height() if key != "full" else max(size.height(), hint.height()))
+
+    def _refit(self) -> None:
+        """The frequency panel's content changed width (e.g. split turned on)."""
+        if self._layout == "minimal":
+            QTimer.singleShot(0, lambda: self._size_for_layout("minimal"))
 
     def _remember_size(self, key: str) -> None:
+        if key == "minimal":
+            return            # always sized to fit
         q = QSettings("mp-rig-display", "mp-rig-display")
         q.setValue(f"size/{key}", self.normalGeometry().size() if self.isMaximized() else self.size())
 
@@ -464,9 +490,9 @@ class MainWindow(QMainWindow):
             if box.adjustable:
                 box.setToolTip("Mouse wheel to adjust")
         self.offset_box.setVisible("RIT" in caps.get_funcs or "XIT" in caps.get_funcs)
-        if self.compact:
-            # the mode row just filled in: refit the height
-            QTimer.singleShot(0, lambda: self._size_for_layout("compact"))
+        if self._layout != "full":
+            # rows just filled in or emptied: refit the height
+            QTimer.singleShot(0, lambda k=self._layout: self._size_for_layout(k))
 
     # ---- state ----------------------------------------------------------------------
     def _on_state(self, s: RigState) -> None:
@@ -580,7 +606,7 @@ class MainWindow(QMainWindow):
 
     def _tune_by(self, hz: int) -> None:
         f = self.rig.state.freq
-        if f is not None and self.rig.is_connected:
+        if f is not None and self.rig.is_connected and self._layout != "minimal":
             self.rig.set_freq(f + hz)
 
     def go_band(self, band: str) -> None:
@@ -596,7 +622,7 @@ class MainWindow(QMainWindow):
             self.rig.set_mode(mode)
 
     def enter_frequency(self) -> None:
-        if not self.rig.is_connected:
+        if not self.rig.is_connected or self._layout == "minimal":
             return
         cur = self.rig.state.freq
         text, ok = QInputDialog.getText(self, "Frequency", "Frequency (MHz, kHz or Hz):",

@@ -29,6 +29,8 @@ class LayoutTests(unittest.TestCase):
             self.assertTrue(shown.isVisible())
         self.assertEqual(w.band_buttons["20"].text(), "20")
         self.assertTrue(w.band_buttons["20"].compact)
+        self.assertTrue(w.freq.show_txrx)
+        self.assertFalse(w.freq.read_only)
         self.assertEqual(w.height(), w.minimumSizeHint().height())
         compact_h = w.height()
 
@@ -37,8 +39,37 @@ class LayoutTests(unittest.TestCase):
         self.assertTrue(w.smeter.isVisible())
         self.assertTrue(w.levels_panel.isVisible())
         self.assertEqual(w.band_buttons["20"].text(), "20 m")
+        self.assertFalse(w.freq.show_txrx)
         self.assertGreater(w.height(), compact_h)
         self.assertEqual(w.settings.layout, "full")
+        w.close()
+
+    def test_minimal_is_the_frequency_panel_alone_and_read_only(self):
+        w = MainWindow(Settings())
+        w.show()
+        settle(self.app)
+        w.set_layout("minimal")
+        settle(self.app)
+        self.assertTrue(w.freq.isVisible())
+        for hidden in (w.top_row, w.mode_panel, w.band_panel, w.smeter, w.levels_panel,
+                       w.func_panel, w.statusBar()):
+            self.assertFalse(hidden.isVisible())
+        self.assertTrue(w.freq.read_only)
+        self.assertTrue(w.freq.show_txrx)
+        self.assertEqual(w.height(), w.minimumSizeHint().height())
+        # no tuning from the keyboard either
+        sent = []
+        w.rig.set_freq = sent.append
+        w.rig._connected = True
+        w.rig.state.freq = 14_074_000
+        w._tune_by(100)
+        self.assertEqual(sent, [])
+        w.rig._connected = False
+        w.set_layout("compact")
+        settle(self.app)
+        self.assertFalse(w.freq.read_only)
+        self.assertTrue(w.top_row.isVisible())
+        self.assertTrue(w.statusBar().isVisible())
         w.close()
 
     def test_each_layout_remembers_its_width(self):
