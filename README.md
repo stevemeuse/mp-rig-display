@@ -57,18 +57,53 @@ Connects to `localhost:4532` by default (Main ▸ Setup to change it).
 * **Mode / Band / Functions**: rows of buttons, built from what the rig's Hamlib
   backend says it supports. A band button returns to the last spot you used on that
   band.
-* **ATU Tune** (Elecraft K3, K3S and KX3): taps the radio's ATU TUNE switch, which starts
-  the internal tuner. The radio transmits while it tunes.
+* **ATU Tune**: on radios that support it (see
+  [Radio-specific features](#radio-specific-features)), starts the internal antenna
+  tuner. The radio transmits while it tunes.
 * **Read-outs**: spin the wheel over Power, AF/RF gain, Squelch, Keyer, NR, Mic or Comp
   to adjust them.
 
 Any optional reading the radio refuses, or takes over 2 s to answer, is never asked
-again; the list is remembered per radio model. (Hamlib 4.5's K3 backend answers NB and
-AGC with a protocol error and takes 6 s to fail APF.)
+again; the list is remembered per radio model.
 
 The client never disconnects while rigctld is in the middle of a command: Hamlib 4.5's
 rigctld can hang for good when a client drops out mid-transaction, and then only a
 restart of rigctld brings it back (the radio itself is fine).
+
+## Radio-specific features
+
+Everything above works with any radio Hamlib supports, as far as its Hamlib backend
+allows. Some features go beyond Hamlib for particular radios, by sending the radio's own
+commands through rigctld's `send_raw`. Others work around quirks in a backend.
+"Tested" means tried on a real radio.
+
+### Elecraft K3 / K3S (Hamlib models 2029 / 2043)
+
+| Feature | How | Tested |
+|---|---|---|
+| **ATU Tune** button | Taps the ATU TUNE switch: `SWT19;` (K3S/K3/KX3 Programmer's Reference, rev. F6, table 7) | K3, Hamlib 4.5.5 |
+
+Hamlib 4.5.5's K3 backend, as seen on a K3:
+
+* NB and AGC can't be read (protocol error), and reading APF fails only after 6 seconds.
+  The app stops asking after the first try, so the NB and APF buttons can't show whether
+  they're on, and the AGC read-out is hidden.
+* No A=B or A/B swap: the backend's only VFO operations are UP and DOWN, so those buttons
+  are hidden.
+* The power reading during transmit reads 0 W, at least during an ATU tune.
+
+### Elecraft KX3 (Hamlib model 2045)
+
+| Feature | How | Tested |
+|---|---|---|
+| **ATU Tune** button | Taps the ATU TUNE switch: `SWT44;` (K3S/K3/KX3 Programmer's Reference, rev. F6, table 8) | Not yet |
+
+### Adding a radio
+
+A radio-specific feature needs the radio's command (from its programmer's reference) and
+someone with the radio to test it. Please open a
+[GitHub issue](https://github.com/stevemeuse/mp-rig-display/issues) with the radio, the
+feature and the command.
 
 ## Test
 
