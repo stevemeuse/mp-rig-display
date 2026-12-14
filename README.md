@@ -5,7 +5,7 @@ mode, filter width, VFO, split, S-meter / power, gains, keyer speed, RIT/XIT, mo
 and puts the common controls on buttons. Same look as MP Power Meter and
 MP Rotor Control.
 
-Early prototype: version 0.0.3.
+Early prototype: version 0.0.4.
 
 ![Full layout](images/full.png)
 
@@ -87,7 +87,12 @@ Hamlib 4.5.5's K3 backend, as seen on a K3:
 
 * NB and AGC can't be read (protocol error), and reading APF fails only after 6 seconds.
   The app stops asking after the first try, so the NB and APF buttons can't show whether
-  they're on, and the AGC read-out is hidden.
+  they're on, and the AGC read-out is hidden. NB can still be switched on and off (tested);
+  APF hasn't been tried.
+* Levels are rounded down when converted to the K3's own steps (0.333 of 60 steps
+  becomes 19, not 20), so the app always sets a level a hair above the value it means.
+* RTTY-R can be set, but the backend then reads it back as PKTLSB, so the DATA-L button
+  lights up instead of RTTY-R.
 * No A=B or A/B swap: the backend's only VFO operations are UP and DOWN, so those buttons
   are hidden.
 * The power reading during transmit reads 0 W, at least during an ATU tune.

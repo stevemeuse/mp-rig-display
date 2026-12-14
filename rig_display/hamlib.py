@@ -32,6 +32,11 @@ from . import DEFAULT_RIGCTLD_PORT
 # Levels shown 0-100 %; the rest are plain numbers.
 PERCENT_LEVELS = {"AF", "RF", "SQL", "NR", "RFPOWER", "MICGAIN", "COMP", "MONITOR_GAIN", "NOTCHF",
                   "VOXGAIN", "ANTIVOX", "BALANCE"}
+# Sent a hair above the target: Hamlib 4.5's K3 backend truncates when it converts
+# 0..1 to the radio's own steps (mic gain 0.333 -> 19/60, not 20/60).
+LEVEL_SET_MARGIN = 0.0004
+# Wheel steps for 0..1 levels start at 1 % and double, up to this, until the radio moves.
+MAX_PERCENT_STEP = 0.16
 SLOW_LEVELS = ("RFPOWER", "AF", "RF", "SQL", "NR", "MICGAIN", "COMP", "KEYSPD", "PREAMP", "ATT", "AGC")
 SLOW_FUNCS = ("NB", "NR", "ANF", "APF", "VOX", "COMP", "TUNER", "RIT", "XIT", "LOCK", "MUTE")
 # Hamlib error codes that mean "this rig can't do that" rather than a glitch:
@@ -214,6 +219,10 @@ class RigClient(QObject):
         self._dropped: set[str] = set()
         self._cycle = 0
         self._max_power_key: tuple | None = None
+        self._level_step: dict[str, float] = {}      # learned wheel step per level
+        self._nudge: tuple[str, float, int, float] | None = None
+        # per level: (value the wheel asked for, value the radio settled on)
+        self._wheel_pos: dict[str, tuple[float, float]] = {}
         self.caps = RigCaps()
         self.state = RigState()
         self.poll_ms = 500
@@ -311,9 +320,64 @@ class RigClient(QObject):
 
     def set_level(self, name: str, value: float) -> None:
         self.state.levels[name] = value
-        text = f"{value:.0f}" if name not in PERCENT_LEVELS else f"{value:.3f}"
+        if name in PERCENT_LEVELS:
+            text = f"{min(1.0, value + LEVEL_SET_MARGIN):.4f}" if value > 0 else "0"
+        else:
+            text = f"{value:.0f}"
         self._set(f"level:{name}", f"+L {name} {text}")
         self.stateChanged.emit(self.state)
+
+    def _level_bounds(self, name: str) -> tuple[float, float, float]:
+        """(low, high, smallest step) for the mouse wheel."""
+        if name in PERCENT_LEVELS:
+            return 0.0, 1.0, 0.01
+        lo, hi, step = self.caps.level_ranges.get(name, (0.0, 0.0, 0.0))
+        if hi <= lo:
+            lo, hi = float("-inf"), float("inf")
+        return lo, hi, step or 1.0
+
+    def nudge_level(self, name: str, steps: int) -> None:
+        """Mouse wheel on a level: move it ``steps`` notches. Many radios have
+        coarser steps than 1 % (the K3's squelch has about 29), so the value is
+        read back; if the radio didn't move, the step doubles and it tries again,
+        and the bigger step is kept for that level."""
+        cur = self.state.levels.get(name)
+        if cur is None or not steps:
+            return
+        asked, settled = self._wheel_pos.get(name, (None, None))
+        if asked is not None and abs(cur - settled) < 1e-6:
+            # step from where the wheel asked to be, not from the radio's rounded
+            # value, so rounding doesn't pile up notch after notch
+            cur = asked
+        lo, hi, base = self._level_bounds(name)
+        step = self._level_step.get(name, base)
+        target = min(hi, max(lo, cur + steps * step))
+        if name in PERCENT_LEVELS:
+            target = round(target, 4)
+        if target == cur:
+            return                                  # already at the end of its range
+        self._nudge = (name, self.state.levels[name], steps, target)
+        self.set_level(name, target)
+        self._queue_next(f"level:{name}", f"+l {name}")
+
+    def _nudge_result(self, name: str, actual: float) -> None:
+        name_, before, steps, target = self._nudge
+        self._nudge = None
+        lo, hi, base = self._level_bounds(name)
+        if abs(actual - before) > 1e-6:
+            self._wheel_pos[name] = (target, actual)
+            if name in self._level_step:
+                # it took a bigger step to move: keep the radio's own step size,
+                # as just seen, so later notches move exactly one step
+                self._level_step[name] = max(base, round(abs(actual - before) / abs(steps), 6))
+                self._wheel_pos[name] = (actual, actual)
+            return
+        self._wheel_pos.pop(name, None)
+        bigger = self._level_step.get(name, base) * 2
+        limit = MAX_PERCENT_STEP if name in PERCENT_LEVELS else base * 8
+        if bigger <= limit + 1e-9:
+            self._level_step[name] = bigger
+            self.nudge_level(name, steps)
 
     def can_atu_tune(self) -> bool:
         return self.caps.model_number in ATU_TUNE_RAW
@@ -366,6 +430,13 @@ class RigClient(QObject):
         self._queue.insert(sets, (kind, line, True))
         self._pump()
 
+    def _queue_next(self, kind: str, line: str) -> None:
+        """A read to send straight after the queued sets (reading back a change)."""
+        self._queue = deque(c for c in self._queue if c[0] != kind or c[2])
+        sets = sum(1 for c in self._queue if c[2])
+        self._queue.insert(sets, (kind, line, False))
+        self._pump()
+
     def _queue_once(self, kind: str, line: str) -> None:
         if kind in self._dropped:
             return
@@ -392,6 +463,9 @@ class RigClient(QObject):
         self._last_set_seq.clear()
         self._cycle = 0
         self._max_power_key = None
+        self._level_step.clear()
+        self._wheel_pos.clear()
+        self._nudge = None
         self.caps = RigCaps()
         self.state = RigState()
         self._set_connected(True)
@@ -613,6 +687,8 @@ class RigClient(QObject):
                 s.power_w = val
             else:
                 s.levels[name] = val
+                if self._nudge and self._nudge[0] == name:
+                    self._nudge_result(name, val)
         elif kind.startswith("func:"):
             v = _bare_value(reply)
             if v is not None and v.strip() in ("0", "1"):

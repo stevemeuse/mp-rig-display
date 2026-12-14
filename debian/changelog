@@ -1,3 +1,15 @@
+mp-rig-display (0.0.4) unstable; urgency=medium
+
+  * The mouse wheel on a level read-out (AF and RF gain, squelch, power, NR,
+    mic, compression) now moves the radio one step on every notch, even where
+    the radio's steps are coarser than 1 %, and scrolling back returns exactly
+    to where it started.
+  * Levels are set a hair above the value meant, so a Hamlib backend that
+    rounds down (4.5's K3 backend does) lands on the right step: mic gain
+    20/60 no longer becomes 19/60.
+
+ -- Steve Meuse (N1JFU) <stevemeuse@users.noreply.github.com>  Sun, 13 Dec 2026 22:56:41 -0500
+
 mp-rig-display (0.0.3) unstable; urgency=medium
 
   * New Minimal layout (View > Minimal, Ctrl+Shift+3): the frequency panel

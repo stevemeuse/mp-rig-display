@@ -22,6 +22,14 @@
   <launchable type="desktop-id">mp-rig-display.desktop</launchable>
   <categories><category>HamRadio</category></categories>
   <releases>
+    <release version="0.0.4" date="2026-12-13">
+      <description>
+        <ul>
+          <li>The mouse wheel on a level read-out (AF and RF gain, squelch, power, NR, mic, compression) now moves the radio one step on every notch, even where the radio's steps are coarser than 1 %, and scrolling back returns exactly to where it started.</li>
+          <li>Levels are set a hair above the value meant, so a Hamlib backend that rounds down (4.5's K3 backend does) lands on the right step: mic gain 20/60 no longer becomes 19/60.</li>
+        </ul>
+      </description>
+    </release>
     <release version="0.0.3" date="2026-12-13">
       <description>
         <ul>

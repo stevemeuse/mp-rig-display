@@ -591,18 +591,7 @@ class MainWindow(QMainWindow):
             self.rig.set_func(name, on)
 
     def _nudge_level(self, name: str, steps: int) -> None:
-        s = self.rig.state
-        v = s.levels.get(name)
-        if v is None:
-            return
-        if name in PERCENT_LEVELS:
-            v = min(1.0, max(0.0, round(v * 100 + steps) / 100))
-        else:
-            lo, hi, step = self.caps.level_ranges.get(name, (0, 0, 0))
-            v += steps * (step or 1)
-            if hi > lo:
-                v = min(hi, max(lo, v))
-        self.rig.set_level(name, v)
+        self.rig.nudge_level(name, steps)
 
     def _tune_by(self, hz: int) -> None:
         f = self.rig.state.freq

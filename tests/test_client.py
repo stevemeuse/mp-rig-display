@@ -18,8 +18,8 @@ Model name:\tK3
 Mfg name:\tElecraft
 Get functions: NB VOX APF LOCK RIT XIT
 Set functions: NB VOX APF LOCK RIT XIT
-Get level: AF(0..0/0) AGC(0..0/0) STRENGTH(0..0/0)
-Set level: AF(0..0/0) AGC(0..0/0)
+Get level: AF(0..0/0) AGC(0..0/0) SQL(0..0/0) MICGAIN(0..0/0) STRENGTH(0..0/0)
+Set level: AF(0..0/0) AGC(0..0/0) SQL(0..0/0) MICGAIN(0..0/0)
 Mode list: USB LSB CW PKTUSB
 VFO list: VFOA VFOB
 """
@@ -34,6 +34,9 @@ class FakeRigctld(socketserver.ThreadingTCPServer):
         self.apf_delay = apf_delay
         self.log: list[str] = []
         self.connections = 0
+        # levels kept in the radio's own steps, truncated like Hamlib 4.5's K3 backend
+        self.steps = {"SQL": 29, "MICGAIN": 60}
+        self.units = {"SQL": 0, "MICGAIN": 20}
         self.dropped_mid_command = 0
         super().__init__(("127.0.0.1", 0), Handler)
 
@@ -58,6 +61,13 @@ class Handler(socketserver.StreamRequestHandler):
                 reply = "dump_caps:\n" + CAPS + "RPRT 0\n"
             elif cmd == "+\\dump_state":
                 reply = "dump_state:\n" + STATE + "RPRT 0\n"
+            elif cmd.startswith("+L ") and cmd.split()[1] in srv.steps:
+                _, name, value = cmd.split()
+                srv.units[name] = int(float(value) * srv.steps[name])      # truncates
+                reply = f"set_level: {name} {value}\nRPRT 0\n"
+            elif cmd.startswith("+l ") and cmd.split()[1] in srv.steps:
+                name = cmd.split()[1]
+                reply = f"get_level: {name}\n{srv.units[name] / srv.steps[name]:.6f}\nRPRT 0\n"
             elif cmd.startswith(("+l ", "+u ")):
                 reply = f"{cmd[1:]}\n0\nRPRT 0\n"
             else:
@@ -113,6 +123,32 @@ class ClientTests(unittest.TestCase):
         self.assertNotIn("+u APF", srv.log)
         self.assertNotIn("+u NB", srv.log)
         self.assertIn("+u VOX", srv.log)
+        rig.stop()
+
+    def test_wheel_moves_coarse_levels_and_lands_exactly(self):
+        srv = self._serve(apf_delay=0.0)
+        rig = RigClient()
+        rig.known_bad = {2029: {"func:APF", "func:NB", "level:AGC"}}
+        rig.SLOW_EVERY = 1
+        rig.start("127.0.0.1", srv.server_address[1], poll_ms=100)
+        run_for(1.5)
+        self.assertEqual(rig.state.levels["SQL"], 0.0)
+        rig.nudge_level("SQL", +1)          # 1 % rounds back to 0: must retry bigger
+        run_for(1.0)
+        self.assertEqual(srv.units["SQL"], 1)
+        self.assertGreater(rig._level_step["SQL"], 0.01)
+        sets = sum(1 for c in srv.log if c.startswith("+L SQL"))
+        rig.nudge_level("SQL", +1)          # learned step: one set does it
+        run_for(1.0)
+        self.assertEqual(srv.units["SQL"], 2)
+        self.assertEqual(sum(1 for c in srv.log if c.startswith("+L SQL")) - sets, 1)
+        rig.nudge_level("SQL", -1)
+        run_for(1.0)
+        self.assertEqual(srv.units["SQL"], 1)
+        # setting 20/60 exactly must not truncate to 19/60
+        rig.set_level("MICGAIN", 20 / 60)
+        run_for(0.5)
+        self.assertEqual(srv.units["MICGAIN"], 20)
         rig.stop()
 
     def test_stop_waits_for_the_command_in_flight(self):
