@@ -18,6 +18,7 @@ class Settings:
     host: str = "localhost"
     port: int = DEFAULT_RIGCTLD_PORT
     poll_ms: int = 500
+    layout: str = "full"                 # window layout: "full" | "compact"
     always_on_top: bool = False
     window_geometry: str = ""            # base64 QMainWindow.saveGeometry()
     band_memory: str = "{}"              # JSON {band: [hz, mode]}: last spot used on each band

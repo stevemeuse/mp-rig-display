@@ -5,8 +5,8 @@ from __future__ import annotations
 import re
 import sys
 
-from PyQt6.QtCore import QByteArray, Qt, QTimer
-from PyQt6.QtGui import QAction, QIcon, QKeySequence, QPalette
+from PyQt6.QtCore import QByteArray, QSettings, QSize, Qt, QTimer
+from PyQt6.QtGui import QAction, QActionGroup, QIcon, QKeySequence, QPalette
 from PyQt6.QtWidgets import (QApplication, QGridLayout, QHBoxLayout, QInputDialog, QLabel,
                              QMainWindow, QMenu, QMessageBox, QVBoxLayout, QWidget)
 
@@ -53,6 +53,12 @@ FUNCS = [("PRE", "PRE", "Preamp"), ("ATT", "ATT", "Attenuator"),
 LEVELS = [("RFPOWER", "Power", "100 W"), ("AF", "AF Gain", "100 %"), ("RF", "RF Gain", "100 %"),
           ("SQL", "Squelch", "100 %"), ("KEYSPD", "Keyer", "50 wpm"), ("NR", "NR Level", "100 %"),
           ("MICGAIN", "Mic", "100 %"), ("COMP", "Comp", "100 %"), ("AGC", "AGC", "Super fast")]
+
+# View ▸ Layout: Full is everything; Compact is the VFO panel, its buttons and
+# small mode / band buttons.
+LAYOUTS = (("full", "&Full", "Ctrl+Shift+1"),
+           ("compact", "&Compact", "Ctrl+Shift+2"))
+DEFAULT_SIZES = {"full": QSize(1000, 470), "compact": QSize(560, 0)}
 
 OK_COLOR = GOOD_COLOR.name()
 ERR_COLOR = BAD_COLOR.name()
@@ -105,6 +111,7 @@ class MainWindow(QMainWindow):
         self.rig.known_bad = settings.refused_queries()
         self.rig.droppedChanged.connect(self._on_refused)
         self._msg_error = False
+        self._layout: str | None = None
         self.conn_override: tuple[tuple[str, int], tuple[str, int]] | None = None
         self._build_ui()
         self._build_menus()
@@ -162,7 +169,9 @@ class MainWindow(QMainWindow):
         left.addStretch(1)
 
         self.level_boxes: dict[str, LevelBox] = {}
-        grid = QGridLayout()
+        self.levels_panel = QWidget()
+        grid = QGridLayout(self.levels_panel)
+        grid.setContentsMargins(0, 0, 0, 0)
         grid.setSpacing(4)
         for i, (name, label, sample) in enumerate(LEVELS):
             box = LevelBox(label, sample)
@@ -177,13 +186,13 @@ class MainWindow(QMainWindow):
         mid = QHBoxLayout()
         mid.setSpacing(10)
         mid.addLayout(left, 1)
-        mid.addLayout(grid)
+        mid.addWidget(self.levels_panel)
 
         # rows of buttons: mode, band, functions
         self.mode_row, self.mode_buttons = self._button_row()
         self.band_row, self.band_buttons = self._button_row()
         for name, *_ in BANDS:
-            b = PillButton(name if name.endswith("cm") else f"{name} m",
+            b = PillButton(self._band_text(name, compact=False),
                            "Go to the last spot used on this band", checkable=True)
             b.clicked.connect(lambda _=False, n=name: self.go_band(n))
             self.band_buttons[name] = b
@@ -198,10 +207,14 @@ class MainWindow(QMainWindow):
         outer = QVBoxLayout(canvas)
         outer.setContentsMargins(8, 8, 8, 8)
         outer.setSpacing(10)
+        self.outer = outer
         outer.addLayout(top)
         outer.addLayout(mid)
-        for label, row in (("Mode", self.mode_row), ("Band", self.band_row), ("Functions", self.func_row)):
+        self.row_labels: list[QLabel] = []
+        self.func_panel = self._labelled("Functions", self.func_row)
+        for label, row in (("Mode", self.mode_row), ("Band", self.band_row)):
             outer.addWidget(self._labelled(label, row))
+        outer.addWidget(self.func_panel)
         outer.addStretch(1)
         canvas.setContextMenuPolicy(Qt.ContextMenuPolicy.CustomContextMenu)
         canvas.customContextMenuRequested.connect(self._context_menu)
@@ -227,7 +240,12 @@ class MainWindow(QMainWindow):
         return w, {}
 
     @staticmethod
-    def _labelled(text: str, row: QWidget) -> QWidget:
+    def _band_text(name: str, compact: bool) -> str:
+        if compact or name.endswith("cm"):
+            return name
+        return f"{name} m"
+
+    def _labelled(self, text: str, row: QWidget) -> QWidget:
         w = QWidget()
         lay = QHBoxLayout(w)
         lay.setContentsMargins(0, 0, 0, 0)
@@ -236,6 +254,7 @@ class MainWindow(QMainWindow):
         pal.setColor(QPalette.ColorRole.WindowText, DIM_TEXT)
         lab.setPalette(pal)
         lab.setFixedWidth(lab.fontMetrics().horizontalAdvance("FUNCTIONS") + 12)
+        self.row_labels.append(lab)
         lay.addWidget(lab)
         lay.addWidget(row, 1)
         return w
@@ -261,6 +280,16 @@ class MainWindow(QMainWindow):
             a.setShortcut(QKeySequence(key))
 
         w = mb.addMenu("&View")
+        lg = QActionGroup(self)
+        self.layout_actions: dict[str, QAction] = {}
+        for key, label, sc in LAYOUTS:
+            a = QAction(label, self, checkable=True)
+            a.setShortcut(QKeySequence(sc))
+            a.triggered.connect(lambda _=False, k=key: self.set_layout(k))
+            lg.addAction(a)
+            w.addAction(a)
+            self.layout_actions[key] = a
+        w.addSeparator()
         self.act_top = QAction("Always on &top", self, checkable=True)
         self.act_top.toggled.connect(self.set_on_top)
         w.addAction(self.act_top)
@@ -272,12 +301,73 @@ class MainWindow(QMainWindow):
         menu = QMenu(self)
         menu.addAction("Enter frequency…", self.enter_frequency)
         menu.addSeparator()
+        for key, *_ in LAYOUTS:
+            menu.addAction(self.layout_actions[key])
+        menu.addSeparator()
         menu.addAction(self.act_top)
         menu.addAction("Setup…", self.open_setup)
         menu.exec(self.centralWidget().mapToGlobal(pos))
 
     def _apply_settings(self) -> None:
         self.act_top.setChecked(self.settings.always_on_top)
+        self.set_layout(self.settings.layout)
+
+    # ---- layouts -------------------------------------------------------------
+    @property
+    def compact(self) -> bool:
+        return self._layout == "compact"
+
+    def set_layout(self, key: str) -> None:
+        """Full: everything. Compact: VFO buttons, the frequency panel and small
+        mode / band buttons; no S-meter, read-outs or function buttons."""
+        if key not in dict((k, 1) for k, *_ in LAYOUTS):
+            key = "full"
+        if self._layout is not None and self._layout != key:
+            self._remember_size(self._layout)
+        self._layout = self.settings.layout = key
+        compact = key == "compact"
+        for w in (self.radio_box, self.txrx_box, self.smeter, self.levels_panel, self.func_panel):
+            w.setVisible(not compact)
+        for lab in self.row_labels:
+            lab.setVisible(not compact)
+        for b in self.mode_buttons.values():
+            b.set_compact(compact)
+        for name, b in self.band_buttons.items():
+            b.setText(self._band_text(name, compact))
+            b.set_compact(compact)
+        self.outer.setSpacing(6 if compact else 10)
+        m = 6 if compact else 8
+        self.outer.setContentsMargins(m, m, m, m)
+        self.layout_actions[key].setChecked(True)
+        # let the layouts settle before sizing the window to them
+        QTimer.singleShot(0, lambda: self._size_for_layout(key))
+
+    def _size_for_layout(self, key: str) -> None:
+        """Full is freely resizable; Compact is only as tall as its contents.
+        Only the size changes: the window stays where it is."""
+        if key != self._layout:
+            return
+        if self.isMaximized():
+            self.showNormal()
+        self.centralWidget().layout().activate()
+        hint = self.minimumSizeHint()
+        if key == "compact":
+            self.setMinimumWidth(hint.width())
+            self.setMaximumWidth(16777215)
+            self.setFixedHeight(hint.height())
+        else:
+            self.setMinimumSize(0, 0)
+            self.setMaximumSize(16777215, 16777215)
+        default = DEFAULT_SIZES[key]
+        size = QSettings("mp-rig-display", "mp-rig-display").value(f"size/{key}", default)
+        if not isinstance(size, QSize):
+            size = default
+        self.resize(max(size.width(), hint.width()),
+                    hint.height() if key == "compact" else max(size.height(), hint.height()))
+
+    def _remember_size(self, key: str) -> None:
+        q = QSettings("mp-rig-display", "mp-rig-display")
+        q.setValue(f"size/{key}", self.normalGeometry().size() if self.isMaximized() else self.size())
 
     def restore_session(self) -> None:
         if self.settings.window_geometry:
@@ -343,6 +433,7 @@ class MainWindow(QMainWindow):
         modes = [m for m in MODE_ORDER if m in caps.modes] + [m for m in caps.modes if m not in MODE_ORDER]
         for mode in modes:
             b = PillButton(MODE_LABELS.get(mode, mode), f"Hamlib mode {mode}", checkable=True)
+            b.set_compact(self.compact)
             b.clicked.connect(lambda _=False, m=mode: self.rig.set_mode(m))
             self.mode_buttons[mode] = b
             lay.insertWidget(lay.count() - 1, b)
@@ -373,6 +464,9 @@ class MainWindow(QMainWindow):
             if box.adjustable:
                 box.setToolTip("Mouse wheel to adjust")
         self.offset_box.setVisible("RIT" in caps.get_funcs or "XIT" in caps.get_funcs)
+        if self.compact:
+            # the mode row just filled in: refit the height
+            QTimer.singleShot(0, lambda: self._size_for_layout("compact"))
 
     # ---- state ----------------------------------------------------------------------
     def _on_state(self, s: RigState) -> None:
@@ -543,6 +637,7 @@ class MainWindow(QMainWindow):
 
     def closeEvent(self, e) -> None:
         self.rig.stop()
+        self._remember_size(self._layout)
         if self.conn_override and (self.settings.host, self.settings.port) == self.conn_override[1]:
             # --host / --port were for this run only
             self.settings.host, self.settings.port = self.conn_override[0]

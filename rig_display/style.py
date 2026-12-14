@@ -109,6 +109,7 @@ class PillButton(QAbstractButton):
         self.setToolTip(tooltip)
         self.setCheckable(checkable)
         self.fill = fill
+        self.compact = False
         self.setFocusPolicy(Qt.FocusPolicy.NoFocus)
         self.setCursor(Qt.CursorShape.PointingHandCursor)
         self.setMouseTracking(True)
@@ -118,8 +119,17 @@ class PillButton(QAbstractButton):
         f.setBold(True)
         return f
 
+    def set_compact(self, on: bool) -> None:
+        """Smaller pill: normal-height text box and tight padding (MP Rig Display's Compact layout)."""
+        if on != self.compact:
+            self.compact = on
+            self.updateGeometry()
+            self.update()
+
     def sizeHint(self) -> QSize:
         fm = QFontMetrics(self._font())
+        if self.compact:
+            return QSize(max(fm.horizontalAdvance(self.text()) + 16, 38), fm.height() + 10)
         h = QFontMetrics(big_font(self.font())).height() + 10
         return QSize(max(fm.horizontalAdvance(self.text()) + 28, 64), h)
 

@@ -8,9 +8,10 @@ import threading
 import time
 import unittest
 
-from PyQt6.QtCore import QCoreApplication, QEventLoop, QTimer
+from PyQt6.QtCore import QEventLoop, QTimer
 
 from rig_display.hamlib import RigClient
+from tests import APP
 
 CAPS = """Caps dump for model: 2029
 Model name:\tK3
@@ -77,7 +78,7 @@ def run_for(seconds: float) -> None:
 class ClientTests(unittest.TestCase):
     @classmethod
     def setUpClass(cls):
-        cls.app = QCoreApplication.instance() or QCoreApplication([])
+        cls.app = APP
 
     def _serve(self, apf_delay):
         srv = FakeRigctld(apf_delay)
