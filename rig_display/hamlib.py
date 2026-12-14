@@ -47,6 +47,13 @@ UNSUPPORTED = {-1, -4, -5, -8, -11}
 # than SLOW_QUERY_S (it would hold up the radio for everyone sharing rigctld).
 OPTIONAL_PREFIXES = ("level:", "func:", "rit", "xit", "info", "max_power", "split_freq")
 SLOW_QUERY_S = 2.0
+# Queries known to fail on a radio, by Hamlib model, so that no client asks them
+# even once. Asking costs more than time: on the K3 (Hamlib 4.5.5) reading APF
+# fails only after 6 s, and if another client is using rigctld meanwhile, rigctld
+# stops serving every client until it is restarted.
+KNOWN_REFUSED: dict[int, frozenset[str]] = {
+    2029: frozenset({"func:APF", "func:NB", "level:AGC"}),     # Elecraft K3
+}
 # Raw switch-tap commands that start the internal ATU's tune cycle, from the
 # Elecraft K3S/K3/KX3 Programmer's Reference rev. F6: Table 7 (K3: "ATU Tune",
 # nn 19) and Table 8 (KX3: "ATU TUNE", nn 44). Hamlib's K3/KX3 backends offer
@@ -228,6 +235,7 @@ class RigClient(QObject):
         self.poll_ms = 500
         self._sent_at = 0.0
         self.known_bad: dict[int, set[str]] = {}     # model number -> queries it refuses
+        self.builtin_refused = KNOWN_REFUSED          # the same, known in advance
         self._poll = QTimer(self, timeout=self._queue_poll)
         # After ATU Tune: watch PTT closely so a short tune cycle shows up.
         self._watch_tx_until = 0.0
@@ -633,7 +641,8 @@ class RigClient(QObject):
         s = self.state
         if kind == "dump_state":
             caps_from_dump_state(text, self.caps)
-            self._dropped |= self.known_bad.get(self.caps.model_number, set())
+            model = self.caps.model_number
+            self._dropped |= self.known_bad.get(model, set()) | self.builtin_refused.get(model, set())
             return
         if kind == "dump_caps":
             caps_from_dump_caps(text, self.caps)

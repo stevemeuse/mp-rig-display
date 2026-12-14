@@ -5,7 +5,7 @@ mode, filter width, VFO, split, S-meter / power, gains, keyer speed, RIT/XIT, mo
 and puts the common controls on buttons. Same look as MP Power Meter and
 MP Rotor Control.
 
-Early prototype: version 0.0.4.
+Early prototype: version 0.0.5.
 
 ![Full layout](images/full.png)
 
@@ -64,7 +64,8 @@ Connects to `localhost:4532` by default (Main ▸ Setup to change it).
   to adjust them.
 
 Any optional reading the radio refuses, or takes over 2 s to answer, is never asked
-again; the list is remembered per radio model.
+again; the list is remembered per radio model. For radios where it's known in advance
+(so far the K3), those readings are never asked at all, not even once.
 
 The client never disconnects while rigctld is in the middle of a command: Hamlib 4.5's
 rigctld can hang for good when a client drops out mid-transaction, and then only a
@@ -86,9 +87,13 @@ commands through rigctld's `send_raw`. Others work around quirks in a backend.
 Hamlib 4.5.5's K3 backend, as seen on a K3:
 
 * NB and AGC can't be read (protocol error), and reading APF fails only after 6 seconds.
-  The app stops asking after the first try, so the NB and APF buttons can't show whether
-  they're on, and the AGC read-out is hidden. NB can still be switched on and off (tested);
+  The app never asks them on a K3, so the NB and APF buttons can't show whether they're
+  on, and the AGC read-out is hidden. NB can still be switched on and off (tested);
   APF hasn't been tried.
+* **Two clients at once:** if APF is read while another client is also using rigctld,
+  rigctld (4.5.5) stops serving everyone a few seconds later, until it's restarted.
+  Reproduced on a K3 with two copies of this app. Not reading APF avoids it: two
+  copies then ran side by side with no trouble (tested, 600 replies in 40 s).
 * Levels are rounded down when converted to the K3's own steps (0.333 of 60 steps
   becomes 19, not 20), so the app always sets a level a hair above the value it means.
 * RTTY-R can be set, but the backend then reads it back as PKTLSB, so the DATA-L button

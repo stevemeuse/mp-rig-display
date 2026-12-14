@@ -1,5 +1,5 @@
 Name:           mp-rig-display
-Version:        0.0.4
+Version:        0.0.5
 Release:        1%{?dist}
 Summary:        Show and control a radio through Hamlib's rigctld
 License:        GPL-3.0-or-later
@@ -49,6 +49,9 @@ make install DESTDIR=%{buildroot} PREFIX=%{_prefix} PYTHON=%{__python3}
 %{_mandir}/man1/%{name}.1*
 
 %changelog
+* Mon Dec 14 2026 Steve Meuse (N1JFU) <stevemeuse@users.noreply.github.com> - 0.0.5-1
+- A second copy of the app connecting to a K3's rigctld (from another computer, or after a fresh install) could stop rigctld from answering anyone until it was restarted. On a K3 the app no longer asks the three readings the K3's Hamlib backend can't answer (APF, NB, AGC), one of which took 6 s to fail and set this off.
+
 * Sun Dec 13 2026 Steve Meuse (N1JFU) <stevemeuse@users.noreply.github.com> - 0.0.4-1
 - The mouse wheel on a level read-out (AF and RF gain, squelch, power, NR, mic, compression) now moves the radio one step on every notch, even where the radio's steps are coarser than 1 %, and scrolling back returns exactly to where it started.
 - Levels are set a hair above the value meant, so a Hamlib backend that rounds down (4.5's K3 backend does) lands on the right step: mic gain 20/60 no longer becomes 19/60.

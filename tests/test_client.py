@@ -100,6 +100,7 @@ class ClientTests(unittest.TestCase):
     def test_slow_failing_queries_are_dropped_without_disconnecting(self):
         srv = self._serve(apf_delay=6.0)        # longer than the old 5 s command timeout
         rig = RigClient()
+        rig.builtin_refused = {}                # learn them the hard way
         rig.SLOW_EVERY = 1
         remembered = {}
         rig.droppedChanged.connect(lambda m, k: remembered.update({m: set(k)}))
@@ -122,6 +123,18 @@ class ClientTests(unittest.TestCase):
         run_for(2)
         self.assertNotIn("+u APF", srv.log)
         self.assertNotIn("+u NB", srv.log)
+        self.assertIn("+u VOX", srv.log)
+        rig.stop()
+
+    def test_a_fresh_k3_client_never_asks_what_the_k3_refuses(self):
+        # a second computer with no saved settings: asking APF there froze rigctld
+        srv = self._serve(apf_delay=6.0)
+        rig = RigClient()
+        rig.SLOW_EVERY = 1
+        rig.start("127.0.0.1", srv.server_address[1], poll_ms=100)
+        run_for(2)
+        for q in ("+u APF", "+u NB", "+l AGC"):
+            self.assertNotIn(q, srv.log)
         self.assertIn("+u VOX", srv.log)
         rig.stop()
 
@@ -154,6 +167,7 @@ class ClientTests(unittest.TestCase):
     def test_stop_waits_for_the_command_in_flight(self):
         srv = self._serve(apf_delay=1.5)
         rig = RigClient()
+        rig.builtin_refused = {}                # it needs the slow APF read sent
         rig.SLOW_EVERY = 1
         rig.start("127.0.0.1", srv.server_address[1], poll_ms=100)
         deadline = time.monotonic() + 5

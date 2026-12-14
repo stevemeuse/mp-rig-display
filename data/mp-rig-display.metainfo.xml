@@ -22,6 +22,13 @@
   <launchable type="desktop-id">mp-rig-display.desktop</launchable>
   <categories><category>HamRadio</category></categories>
   <releases>
+    <release version="0.0.5" date="2026-12-14">
+      <description>
+        <ul>
+          <li>A second copy of the app connecting to a K3's rigctld (from another computer, or after a fresh install) could stop rigctld from answering anyone until it was restarted. On a K3 the app no longer asks the three readings the K3's Hamlib backend can't answer (APF, NB, AGC), one of which took 6 s to fail and set this off.</li>
+        </ul>
+      </description>
+    </release>
     <release version="0.0.4" date="2026-12-13">
       <description>
         <ul>
