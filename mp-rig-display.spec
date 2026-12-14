@@ -1,0 +1,62 @@
+Name:           mp-rig-display
+Version:        0.0.3
+Release:        1%{?dist}
+Summary:        Show and control a radio through Hamlib's rigctld
+License:        GPL-3.0-or-later
+URL:            https://github.com/stevemeuse/mp-rig-display
+Source0:        %{url}/archive/v%{version}/%{name}-%{version}.tar.gz
+BuildArch:      noarch
+Packager:       Steve Meuse (N1JFU) <stevemeuse@users.noreply.github.com>
+
+BuildRequires:  make
+BuildRequires:  python3
+Requires:       python3
+%if 0%{?suse_version}
+Requires:       python3-PyQt6
+%else
+Requires:       python3-pyqt6
+%endif
+Recommends:     hamlib
+
+%description
+MP Rig Display connects to Hamlib's rigctld and shows what the radio is
+doing: frequency in large type, mode, filter width, VFO, split, S-meter or
+transmit power, gains and keyer speed. Mode, band and function buttons are
+built from what the radio's Hamlib backend supports, and the mouse wheel
+tunes any digit of the frequency. rigctld may run on this computer or
+elsewhere on the network.
+
+%prep
+%autosetup
+
+%build
+# Nothing to build: pure Python.
+
+%install
+make install DESTDIR=%{buildroot} PREFIX=%{_prefix} PYTHON=%{__python3}
+%if %{defined py_byte_compile}
+%py_byte_compile %{__python3} %{buildroot}%{_datadir}/%{name}
+%endif
+
+%files
+%license LICENSE
+%doc README.md
+%{_bindir}/%{name}
+%{_datadir}/%{name}/
+%{_datadir}/applications/%{name}.desktop
+%{_datadir}/icons/hicolor/scalable/apps/%{name}.svg
+%{_datadir}/metainfo/%{name}.metainfo.xml
+%{_mandir}/man1/%{name}.1*
+
+%changelog
+* Sun Dec 13 2026 Steve Meuse (N1JFU) <stevemeuse@users.noreply.github.com> - 0.0.3-1
+- New Minimal layout (View > Minimal, Ctrl+Shift+3): the frequency panel alone, with an RX / TX / OFFLINE indicator, for information only.
+- The Compact layout shows the same RX / TX / OFFLINE indicator.
+- The frequency panel is sized to what it shows instead of leaving room for four MHz digits.
+- The status bar no longer reports the connection twice.
+
+* Sun Dec 13 2026 Steve Meuse (N1JFU) <stevemeuse@users.noreply.github.com> - 0.0.2-1
+- New Compact layout (View > Compact, Ctrl+Shift+2): the VFO buttons, the frequency panel and small mode and band buttons.
+
+* Sun Dec 13 2026 Steve Meuse (N1JFU) <stevemeuse@users.noreply.github.com> - 0.0.1-1
+- First prototype.

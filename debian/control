@@ -1,0 +1,29 @@
+Source: mp-rig-display
+Section: hamradio
+Priority: optional
+Maintainer: Steve Meuse (N1JFU) <stevemeuse@users.noreply.github.com>
+Build-Depends: debhelper-compat (= 13),
+               dh-sequence-python3,
+               python3:any,
+               python3-pyqt6 <!nocheck>,
+Standards-Version: 4.6.2
+Homepage: https://github.com/stevemeuse/mp-rig-display
+Vcs-Browser: https://github.com/stevemeuse/mp-rig-display
+Vcs-Git: https://github.com/stevemeuse/mp-rig-display.git
+Rules-Requires-Root: no
+
+Package: mp-rig-display
+Architecture: all
+Depends: ${misc:Depends},
+         ${python3:Depends},
+         python3-pyqt6,
+Recommends: libhamlib-utils,
+Description: show and control a radio through Hamlib's rigctld
+ MP Rig Display connects to Hamlib's rigctld and shows what the radio is
+ doing: frequency in large type, mode, filter width, VFO, split, S-meter or
+ transmit power, gains and keyer speed. Mode, band and function buttons are
+ built from what the radio's Hamlib backend supports, and the mouse wheel
+ tunes any digit of the frequency.
+ .
+ rigctld may run on this computer (package libhamlib-utils) or elsewhere on
+ the network.

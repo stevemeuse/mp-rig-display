@@ -1,0 +1,131 @@
+# Builds and checks the .deb and .rpm on every push to main and every pull request.
+# Pushing a tag such as v0.1.0 also publishes a GitHub Release with both packages attached.
+name: Build packages
+
+on:
+  push:
+    branches: [main]
+    tags: ["v*"]
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  versions:
+    name: Check version numbers agree
+    runs-on: ubuntu-24.04
+    outputs:
+      version: ${{ steps.check.outputs.version }}
+    steps:
+      - uses: actions/checkout@v7
+      - id: check
+        run: |
+          app=$(sed -n 's/^__version__ = "\(.*\)"/\1/p' rig_display/__init__.py)
+          spec=$(sed -n 's/^Version: *//p' mp-rig-display.spec)
+          deb=$(head -1 debian/changelog | sed -n 's/^[^(]*(\([^)-]*\).*/\1/p')
+          meta=$(grep -m1 -o '<release version="[^"]*"' data/mp-rig-display.metainfo.xml | cut -d'"' -f2)
+          man=$(head -1 data/mp-rig-display.1 | grep -o 'mp-rig-display [0-9.]*' | cut -d' ' -f2)
+          echo "app=$app spec=$spec debian=$deb metainfo=$meta man=$man"
+          for v in "$spec" "$deb" "$meta" "$man"; do
+            [ "$v" = "$app" ] || { echo "::error::Version numbers disagree"; exit 1; }
+          done
+          if [ "${GITHUB_REF_TYPE}" = tag ] && [ "${GITHUB_REF_NAME}" != "v$app" ]; then
+            echo "::error::Tag ${GITHUB_REF_NAME} does not match version $app"; exit 1
+          fi
+          echo "version=$app" >> "$GITHUB_OUTPUT"
+
+  deb:
+    name: Debian/Ubuntu package
+    needs: versions
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v7
+      - name: Install build tools
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends \
+            build-essential debhelper dh-python python3-all python3-pyqt6 \
+            python3-serial lintian appstream desktop-file-utils
+      - name: Validate desktop file and AppStream metadata
+        run: |
+          desktop-file-validate data/mp-rig-display.desktop
+          appstreamcli validate --no-net --pedantic data/mp-rig-display.metainfo.xml || true
+      - name: Build (runs the test suite too)
+        run: dpkg-buildpackage -us -uc -b
+      - name: Lintian
+        run: lintian --fail-on error ../*.deb
+      - name: Install the package and run it
+        run: |
+          sudo apt-get install -y ../mp-rig-display_*_all.deb
+          mp-rig-display --version
+          QT_QPA_PLATFORM=offscreen python3 -I -c \
+            "import sys; sys.path.insert(0, '/usr/share/mp-rig-display'); import rig_display.app; print('app imports OK')"
+      - name: Collect
+        run: mkdir out && mv ../*.deb out/
+      - uses: actions/upload-artifact@v7
+        with:
+          name: deb
+          path: out/*.deb
+
+  rpm:
+    name: Fedora package
+    needs: versions
+    runs-on: ubuntu-24.04
+    container: fedora:latest
+    steps:
+      - name: Install build tools
+        run: dnf install -y rpm-build rpmlint make python3 tar gzip findutils
+      - uses: actions/checkout@v7
+      - name: Build
+        run: make rpm
+      - name: Collect
+        run: mkdir out && cp ~/rpmbuild/RPMS/noarch/*.rpm out/
+      - name: rpmlint
+        run: rpmlint out/*.rpm || true
+      - name: Install the package and run it
+        run: |
+          dnf install -y out/*.rpm
+          mp-rig-display --version
+          QT_QPA_PLATFORM=offscreen python3 -I -c \
+            "import sys; sys.path.insert(0, '/usr/share/mp-rig-display'); import rig_display.app; print('app imports OK')"
+      - uses: actions/upload-artifact@v7
+        with:
+          name: rpm
+          path: out/*.rpm
+
+  release:
+    name: Publish GitHub Release
+    if: github.ref_type == 'tag'
+    needs: [versions, deb, rpm]
+    runs-on: ubuntu-24.04
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/download-artifact@v8
+        with:
+          path: out
+          merge-multiple: true
+      - name: Write release notes from the changelog
+        run: |
+          # Bullets of the newest RPM %changelog entry.
+          awk '/^%changelog/{c=1;next} c&&/^\*/{n++} n==1&&/^- /{print} n>1{exit}' \
+            mp-rig-display.spec > notes.md
+          cat >> notes.md <<'EOF'
+
+          ### Install
+          * **Debian, Ubuntu, Mint, Raspberry Pi OS:** download the `.deb`, then
+            `sudo apt install ./mp-rig-display_*_all.deb`
+          * **Fedora and other RPM distributions:** download the `.rpm`, then
+            `sudo dnf install ./mp-rig-display-*.noarch.rpm`
+          EOF
+          cat notes.md
+      - name: Create the release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh release create "$GITHUB_REF_NAME" out/* \
+            --title "MP Rig Display ${{ needs.versions.outputs.version }}" \
+            --notes-file notes.md

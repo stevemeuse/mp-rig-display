@@ -1,0 +1,45 @@
+.TH MP-RIG-DISPLAY 1 "December 2026" "mp-rig-display 0.0.3" "User Commands"
+.SH NAME
+mp-rig-display \- show and control a radio through Hamlib's rigctld
+.SH SYNOPSIS
+.B mp-rig-display
+[\fB\-\-host\fR \fIHOST\fR]
+[\fB\-\-port\fR \fIPORT\fR]
+[\fB\-\-version\fR]
+.SH DESCRIPTION
+.B mp-rig-display
+connects to
+.BR rigctld (1)
+and shows the radio's frequency, mode, filter width, VFO, split, S-meter or transmit
+power, gains and keyer speed. Mode, band and function buttons are built from what the
+radio's Hamlib backend supports. Spin the mouse wheel over a digit of the frequency to
+tune by that digit, or double-click it to type a frequency.
+.PP
+View \(-> Full, Compact and Minimal choose the layout. Minimal shows the frequency panel
+alone and does not tune.
+.PP
+The rigctld address and poll rate are set under Main \(-> Setup.
+.SH OPTIONS
+.TP
+.BI \-\-host " HOST"
+Connect to rigctld on \fIHOST\fR for this run (default: the saved setting, localhost).
+.TP
+.BI \-\-port " PORT"
+Connect to rigctld on \fIPORT\fR for this run (default: the saved setting, 4532).
+.TP
+.B \-\-version
+Print the version and exit.
+.SH FILES
+.TP
+.I ~/.config/mp-rig-display/mp-rig-display.conf
+User settings.
+.SH NOTES
+Hamlib 4.5's rigctld can stop answering for good if a client disconnects while it is in
+the middle of a radio command. mp-rig-display never does that, but if rigctld stops
+answering, restart it; the radio itself does not need a power cycle.
+.SH BUGS
+Report problems at
+.UR https://github.com/stevemeuse/mp-rig-display/issues
+.UE .
+.SH SEE ALSO
+.BR rigctld (1)

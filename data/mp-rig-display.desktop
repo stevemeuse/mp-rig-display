@@ -1,0 +1,11 @@
+[Desktop Entry]
+Type=Application
+Name=MP Rig Display
+GenericName=Radio Display
+Comment=Show and control a radio's frequency, mode and settings through Hamlib's rigctld
+Exec=mp-rig-display
+Icon=mp-rig-display
+Terminal=false
+Categories=Network;HamRadio;
+Keywords=ham;amateur;radio;transceiver;rig;vfo;frequency;hamlib;rigctld;cat;
+StartupWMClass=mp-rig-display

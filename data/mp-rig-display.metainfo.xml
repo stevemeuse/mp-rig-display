@@ -1,0 +1,51 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<component type="desktop-application">
+  <id>mp-rig-display</id>
+  <metadata_license>CC0-1.0</metadata_license>
+  <project_license>GPL-3.0-or-later</project_license>
+  <name>MP Rig Display</name>
+  <developer id="io.github.stevemeuse">
+    <name>Steve Meuse, N1JFU</name>
+  </developer>
+  <summary>Show and control a radio through Hamlib's rigctld</summary>
+  <description>
+    <p>MP Rig Display connects to Hamlib's rigctld and shows what the radio is doing: frequency
+    in large type, mode, filter width, VFO, split, S-meter or transmit power, gains and keyer
+    speed. Mode, band and function buttons are built from what the radio's Hamlib backend
+    supports, and the mouse wheel tunes any digit of the frequency.</p>
+    <p>Three layouts: Full, Compact (the VFO and small mode and band buttons) and Minimal (the
+    frequency panel alone, for information only).</p>
+  </description>
+  <url type="homepage">https://github.com/stevemeuse/mp-rig-display</url>
+  <url type="bugtracker">https://github.com/stevemeuse/mp-rig-display/issues</url>
+  <url type="vcs-browser">https://github.com/stevemeuse/mp-rig-display</url>
+  <launchable type="desktop-id">mp-rig-display.desktop</launchable>
+  <categories><category>HamRadio</category></categories>
+  <releases>
+    <release version="0.0.3" date="2026-12-13">
+      <description>
+        <ul>
+          <li>New Minimal layout (View > Minimal, Ctrl+Shift+3): the frequency panel alone, with an RX / TX / OFFLINE indicator, for information only.</li>
+          <li>The Compact layout shows the same RX / TX / OFFLINE indicator.</li>
+          <li>The frequency panel is sized to what it shows instead of leaving room for four MHz digits.</li>
+          <li>The status bar no longer reports the connection twice.</li>
+        </ul>
+      </description>
+    </release>
+    <release version="0.0.2" date="2026-12-13">
+      <description>
+        <ul>
+          <li>New Compact layout (View > Compact, Ctrl+Shift+2): the VFO buttons, the frequency panel and small mode and band buttons.</li>
+        </ul>
+      </description>
+    </release>
+    <release version="0.0.1" date="2026-12-13">
+      <description>
+        <ul>
+          <li>First prototype.</li>
+        </ul>
+      </description>
+    </release>
+  </releases>
+  <content_rating type="oars-1.1"/>
+</component>

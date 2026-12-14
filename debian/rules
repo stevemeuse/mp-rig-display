@@ -1,0 +1,11 @@
+#!/usr/bin/make -f
+# The application is a private Python module set in /usr/share/mp-rig-display.
+
+%:
+	dh $@
+
+override_dh_auto_install:
+	$(MAKE) install DESTDIR=$(CURDIR)/debian/mp-rig-display PREFIX=/usr PYTHON=/usr/bin/python3
+
+override_dh_python3:
+	dh_python3 /usr/share/mp-rig-display

@@ -659,7 +659,9 @@ class MainWindow(QMainWindow):
         QMessageBox.about(self, f"About {APP_NAME}",
                           f"<b>{APP_NAME}</b> {__version__}<br>"
                           "Shows and controls a radio through Hamlib's rigctld.<br><br>"
-                          "Steve Meuse, N1JFU<br>Licensed under the GNU GPL v3.")
+                          "Steve Meuse, N1JFU<br>Licensed under the GNU GPL v3.<br><br>"
+                          '<a href="https://github.com/stevemeuse/mp-rig-display">'
+                          "github.com/stevemeuse/mp-rig-display</a> (report problems as issues)")
 
     def closeEvent(self, e) -> None:
         self.rig.stop()

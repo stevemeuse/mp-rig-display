@@ -5,23 +5,51 @@ mode, filter width, VFO, split, S-meter / power, gains, keyer speed, RIT/XIT, mo
 and puts the common controls on buttons. Same look as MP Power Meter and
 MP Rotor Control.
 
-Prototype, version 0.0.3.
+Early prototype: version 0.0.3.
+
+![Full layout](images/full.png)
+
+| Compact | Minimal |
+|---|---|
+| ![Compact layout](images/compact.png) | ![Minimal layout](images/minimal.png) |
+
+## Install
+
+Download the package for your system from the
+[latest release](https://github.com/stevemeuse/mp-rig-display/releases/latest):
+
+* **Debian, Ubuntu, Mint, Raspberry Pi OS:** `sudo apt install ./mp-rig-display_*_all.deb`
+* **Fedora and other RPM distributions:** `sudo dnf install ./mp-rig-display-*.noarch.rpm`
+
+You also need Hamlib's `rigctld` running for your radio, on this computer or another one
+on the network, for example:
+
+    rigctld -m 2029 -r /dev/ttyUSB0 -s 38400      # Elecraft K3 (see rigctl -l for model numbers)
+
+### From source
+
+    sudo apt install python3-pyqt6               # Fedora: sudo dnf install python3-pyqt6
+    ./mp-rig-display                             # or: make run
+
+Build the packages yourself with `make deb` or `make rpm`.
 
 ## Run
 
-    make run                    # or: python3 -m rig_display [--host H] [--port P]
+    mp-rig-display [--host H] [--port P]
 
 Connects to `localhost:4532` by default (Main ▸ Setup to change it).
 
 ## Using it
 
-* **Layouts** (View menu, or right-click): **Full** (Ctrl+Shift+1) shows everything;
-  **Compact** (Ctrl+Shift+2) is just the VFO buttons, the frequency panel (with an
-  RX / TX / OFFLINE indicator) and small mode and band buttons; **Minimal** (Ctrl+Shift+3) is the frequency panel alone
-  (frequency, mode, filter width and an RX / TX / OFFLINE indicator), for
-  information only: it doesn't tune, and the window is always just big enough for
-  what it shows. Full and Compact remember their own window sizes.
+* **Layouts** (View menu, or right-click):
+  * **Full** (Ctrl+Shift+1): everything.
+  * **Compact** (Ctrl+Shift+2): the VFO buttons, the frequency panel with an
+    RX / TX / OFFLINE indicator, and small mode and band buttons.
+  * **Minimal** (Ctrl+Shift+3): the frequency panel alone (frequency, mode, filter width
+    and the RX / TX / OFFLINE indicator), for information only: it doesn't tune, and the
+    window is always just big enough for what it shows.
 
+  Full and Compact remember their own window sizes.
 * **Frequency**: spin the mouse wheel over a digit to tune by that digit; the digit
   under the pointer is underlined. Double-click (or Ctrl+F) to type a frequency
   (`14.074`, `14074`, `14.074.000`, `7074.5 kHz`). Up/Down tune 100 Hz,
@@ -29,6 +57,8 @@ Connects to `localhost:4532` by default (Main ▸ Setup to change it).
 * **Mode / Band / Functions**: rows of buttons, built from what the rig's Hamlib
   backend says it supports. A band button returns to the last spot you used on that
   band.
+* **ATU Tune** (Elecraft K3, K3S and KX3): taps the radio's ATU TUNE switch, which starts
+  the internal tuner. The radio transmits while it tunes.
 * **Read-outs**: spin the wheel over Power, AF/RF gain, Squelch, Keyer, NR, Mic or Comp
   to adjust them.
 
@@ -43,3 +73,11 @@ restart of rigctld brings it back (the radio itself is fine).
 ## Test
 
     make test
+
+## Problems
+
+Please report them as [GitHub issues](https://github.com/stevemeuse/mp-rig-display/issues).
+
+## License
+
+GNU General Public License v3 or later. Copyright 2026 Steve Meuse, N1JFU.

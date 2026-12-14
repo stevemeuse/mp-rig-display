@@ -1,0 +1,7 @@
+#!@PYTHON@ -I
+# MP Rig Display launcher (installed by 'make install').
+import runpy
+import sys
+
+sys.path.insert(0, "@APPDIR@")
+runpy.run_module("rig_display", run_name="__main__", alter_sys=True)

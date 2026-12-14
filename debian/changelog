@@ -1,0 +1,23 @@
+mp-rig-display (0.0.3) unstable; urgency=medium
+
+  * New Minimal layout (View > Minimal, Ctrl+Shift+3): the frequency panel
+    alone, with an RX / TX / OFFLINE indicator, for information only.
+  * The Compact layout shows the same RX / TX / OFFLINE indicator.
+  * The frequency panel is sized to what it shows instead of leaving room
+    for four MHz digits.
+  * The status bar no longer reports the connection twice.
+
+ -- Steve Meuse (N1JFU) <stevemeuse@users.noreply.github.com>  Sun, 13 Dec 2026 22:30:00 -0500
+
+mp-rig-display (0.0.2) unstable; urgency=medium
+
+  * New Compact layout (View > Compact, Ctrl+Shift+2): the VFO buttons, the
+    frequency panel and small mode and band buttons.
+
+ -- Steve Meuse (N1JFU) <stevemeuse@users.noreply.github.com>  Sun, 13 Dec 2026 22:00:00 -0500
+
+mp-rig-display (0.0.1) unstable; urgency=medium
+
+  * First prototype.
+
+ -- Steve Meuse (N1JFU) <stevemeuse@users.noreply.github.com>  Sun, 13 Dec 2026 21:30:00 -0500
