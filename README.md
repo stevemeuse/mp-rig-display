@@ -5,7 +5,7 @@ mode, filter width, VFO, split, S-meter / power, gains, keyer speed, RIT/XIT, mo
 and puts the common controls on buttons. Same look as MP Power Meter and
 MP Rotor Control.
 
-Early prototype: version 0.0.7.
+Early prototype: version 0.0.8.
 
 ![Full layout](images/full.png)
 
@@ -50,6 +50,8 @@ Connects to `localhost:4532` by default (Main ▸ Setup to change it).
     window is always just big enough for what it shows.
 
   Full and Compact remember their own window sizes.
+* **Theme**: View ▸ Theme (or Main ▸ Setup) picks System, Light or Dark for the
+  menus, dialogs and title bar; System follows the desktop's light/dark setting.
 * **Frequency**: spin the mouse wheel over a digit to tune by that digit; the digit
   under the pointer is underlined. Double-click (or Ctrl+F) to type a frequency
   (`14.074`, `14074`, `14.074.000`, `7074.5 kHz`). Up/Down tune 100 Hz,

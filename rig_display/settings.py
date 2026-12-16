@@ -20,6 +20,7 @@ class Settings:
     poll_ms: int = 500
     layout: str = "full"                 # window layout: "full" | "compact"
     always_on_top: bool = False
+    theme: str = "system"                # menus, dialogs, title bar: "system" | "light" | "dark"
     window_geometry: str = ""            # base64 QMainWindow.saveGeometry()
     band_memory: str = "{}"              # JSON {band: [hz, mode]}: last spot used on each band
     refused: str = "{}"                  # JSON {hamlib model: [queries the radio refuses]}

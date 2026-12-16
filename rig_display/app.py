@@ -16,6 +16,7 @@ from .settings import Settings
 from .setup_dialog import SetupDialog
 from .style import (BAD_COLOR, BG_COLOR, DIM_TEXT, FORWARD_COLOR, GOOD_COLOR, REFLECTED_COLOR,
                     TEXT_COLOR, WARN_COLOR, PillButton, ReadoutBox)
+from .theme import THEMES, ThemeManager
 from .widgets import FrequencyDisplay, LevelBox, SMeter
 
 APP_NAME = "MP Rig Display"
@@ -100,9 +101,10 @@ def fmt_offset(hz: int) -> str:
 
 
 class MainWindow(QMainWindow):
-    def __init__(self, settings: Settings):
+    def __init__(self, settings: Settings, theme: ThemeManager | None = None):
         super().__init__()
         self.settings = settings
+        self.theme = theme
         self.caps = RigCaps()
         self.rig = RigClient(self)
         self.rig.connectedChanged.connect(self._on_connected_changed)
@@ -308,6 +310,16 @@ class MainWindow(QMainWindow):
         self.act_top = QAction("Always on &top", self, checkable=True)
         self.act_top.toggled.connect(self.set_on_top)
         w.addAction(self.act_top)
+        w.addSeparator()
+        t = w.addMenu("T&heme")
+        tg = QActionGroup(self)
+        self.theme_actions: dict[str, QAction] = {}
+        for key, label in THEMES:
+            a = QAction(label, self, checkable=True)
+            a.triggered.connect(lambda _=False, k=key: self.set_theme(k))
+            tg.addAction(a)
+            t.addAction(a)
+            self.theme_actions[key] = a
 
         h = mb.addMenu("&Help")
         h.addAction("&About", self.about)
@@ -326,6 +338,7 @@ class MainWindow(QMainWindow):
 
     def _apply_settings(self) -> None:
         self.act_top.setChecked(self.settings.always_on_top)
+        self.set_theme(self.settings.theme)
         self.set_layout(self.settings.layout)
 
     # ---- layouts -------------------------------------------------------------
@@ -664,6 +677,7 @@ class MainWindow(QMainWindow):
             reconnect = (new.host, new.port, new.poll_ms) != (self.settings.host, self.settings.port,
                                                                self.settings.poll_ms)
             self.settings = new
+            self.set_theme(new.theme)
             self.settings.save()
             if reconnect:
                 self.start()
@@ -674,6 +688,15 @@ class MainWindow(QMainWindow):
         self.setWindowFlag(Qt.WindowType.WindowStaysOnTopHint, on)
         self.restoreGeometry(geo)
         self.show()
+
+    def set_theme(self, key: str) -> None:
+        """Light, dark or follow the desktop, for the menus, dialogs and title bar."""
+        if key not in self.theme_actions:
+            key = "system"
+        self.settings.theme = key
+        self.theme_actions[key].setChecked(True)
+        if self.theme is not None and self.theme.mode != key:
+            self.theme.set_mode(key)
 
     def about(self) -> None:
         QMessageBox.about(self, f"About {APP_NAME}",
@@ -711,7 +734,9 @@ def main() -> int:
                 settings.host = v
             elif re.fullmatch(r"\d+", v):
                 settings.port = int(v)
-    w = MainWindow(settings)
+    theme = ThemeManager(app)
+    theme.set_mode(settings.theme)
+    w = MainWindow(settings, theme)
     if (settings.host, settings.port) != saved:
         w.conn_override = (saved, (settings.host, settings.port))
     w.restore_session()

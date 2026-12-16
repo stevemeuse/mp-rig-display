@@ -1,5 +1,5 @@
 Name:           mp-rig-display
-Version:        0.0.7
+Version:        0.0.8
 Release:        1%{?dist}
 Summary:        Show and control a radio through Hamlib's rigctld
 License:        GPL-3.0-or-later
@@ -49,6 +49,8 @@ make install DESTDIR=%{buildroot} PREFIX=%{_prefix} PYTHON=%{__python3}
 %{_mandir}/man1/%{name}.1*
 
 %changelog
+* Wed Dec 16 2026 Steve Meuse (N1JFU) <stevemeuse@users.noreply.github.com> - 0.0.8-1
+- New theme option (View > Theme or Setup): System, Light or Dark menus, dialogs and title bar.
 * Tue Dec 15 2026 Steve Meuse (N1JFU) <stevemeuse@users.noreply.github.com> - 0.0.7-1
 - New RX ANT button, next to ANT, on radios whose Hamlib backend offers the rx_ant extra (such as the K3): switches reception to the separate RX antenna input and lights while it's in use.
 
