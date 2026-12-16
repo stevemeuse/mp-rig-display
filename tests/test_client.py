@@ -22,6 +22,10 @@ Get level: AF(0..0/0) AGC(0..0/0) SQL(0..0/0) MICGAIN(0..0/0) STRENGTH(0..0/0)
 Set level: AF(0..0/0) AGC(0..0/0) SQL(0..0/0) MICGAIN(0..0/0)
 Mode list: USB LSB CW PKTUSB
 VFO list: VFOA VFOB
+Extra levels:
+\trx_ant
+\t\tType: CHECKBUTTON
+\t\tLabel: RX ANT
 Can get Ant:\tY
 Can set Ant:\tY
 \t\tAntenna list: ANT1 ANT2 
@@ -38,8 +42,8 @@ class FakeRigctld(socketserver.ThreadingTCPServer):
         self.log: list[str] = []
         self.connections = 0
         # levels kept in the radio's own steps, truncated like Hamlib 4.5's K3 backend
-        self.steps = {"SQL": 29, "MICGAIN": 60}
-        self.units = {"SQL": 0, "MICGAIN": 20}
+        self.steps = {"SQL": 29, "MICGAIN": 60, "rx_ant": 1}
+        self.units = {"SQL": 0, "MICGAIN": 20, "rx_ant": 0}
         self.dropped_mid_command = 0
         self.ant = 1
         super().__init__(("127.0.0.1", 0), Handler)
@@ -187,6 +191,11 @@ class ClientTests(unittest.TestCase):
         self.assertEqual(srv.ant, 2)
         self.assertIn("+Y 2 0", srv.log)
         self.assertEqual(rig.state.ant, 2)
+        self.assertEqual(rig.state.levels["rx_ant"], 0)
+        rig.set_level("rx_ant", 1)
+        run_for(0.5)
+        self.assertIn("+L rx_ant 1", srv.log)
+        self.assertEqual(srv.units["rx_ant"], 1)
         rig.stop()
 
     def test_stop_waits_for_the_command_in_flight(self):

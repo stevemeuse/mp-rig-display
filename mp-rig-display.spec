@@ -1,5 +1,5 @@
 Name:           mp-rig-display
-Version:        0.0.6
+Version:        0.0.7
 Release:        1%{?dist}
 Summary:        Show and control a radio through Hamlib's rigctld
 License:        GPL-3.0-or-later
@@ -49,6 +49,9 @@ make install DESTDIR=%{buildroot} PREFIX=%{_prefix} PYTHON=%{__python3}
 %{_mandir}/man1/%{name}.1*
 
 %changelog
+* Tue Dec 15 2026 Steve Meuse (N1JFU) <stevemeuse@users.noreply.github.com> - 0.0.7-1
+- New RX ANT button, next to ANT, on radios whose Hamlib backend offers the rx_ant extra (such as the K3): switches reception to the separate RX antenna input and lights while it's in use.
+
 * Tue Dec 15 2026 Steve Meuse (N1JFU) <stevemeuse@users.noreply.github.com> - 0.0.6-1
 - New ANT button (on radios whose Hamlib backend can switch antennas, such as the K3): shows the antenna port in use and switches to the next one. It is disabled while transmitting.
 

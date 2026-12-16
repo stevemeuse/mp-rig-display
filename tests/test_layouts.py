@@ -100,9 +100,15 @@ class LayoutTests(unittest.TestCase):
         w._on_caps(RigCaps(model_number=2029, can_set_ant=False))
         settle(self.app)
         self.assertFalse(w.b_ant.isVisible())
-        w._on_caps(RigCaps(model_number=2029, can_get_ant=True, can_set_ant=True, antennas=[1, 2]))
+        self.assertFalse(w.b_rx_ant.isVisible())
+        w._on_caps(RigCaps(model_number=2029, can_get_ant=True, can_set_ant=True, antennas=[1, 2],
+                           ext_levels={"rx_ant"}))
         settle(self.app)
         self.assertTrue(w.b_ant.isVisible())
+        self.assertTrue(w.b_rx_ant.isVisible())
+        lay = w.top_row.layout()
+        order = [lay.indexOf(b) for b in (w.b_split, w.b_ant, w.b_rx_ant, w.b_atu)]
+        self.assertEqual(order, sorted(order))
         sent = []
         w.rig.set_ant = sent.append
         w.rig._connected = True
@@ -114,6 +120,9 @@ class LayoutTests(unittest.TestCase):
         w.rig.state.ant = 2
         w.next_antenna()
         self.assertEqual(sent, [2, 1])      # cycles back round
+        w.rig.state.levels["rx_ant"] = 1
+        w._on_state(w.rig.state)
+        self.assertTrue(w.b_rx_ant.isChecked())
         w.rig.state.ptt = True              # never while transmitting
         w._on_state(w.rig.state)
         self.assertFalse(w.b_ant.isEnabled())

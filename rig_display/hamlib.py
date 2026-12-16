@@ -84,6 +84,7 @@ class RigCaps:
     can_get_ant: bool = False
     can_set_ant: bool = False
     antennas: list[int] = field(default_factory=list)     # antenna port numbers: [1, 2]
+    ext_levels: set[str] = field(default_factory=set)     # backend extras, e.g. the K3's rx_ant
 
     @property
     def name(self) -> str:
@@ -99,6 +100,13 @@ def _names(text: str, label: str) -> list[str]:
     if not m:
         return []
     return [w.split("(")[0] for w in m.group(1).split() if w and w != "None"]
+
+
+def _extras(text: str, label: str) -> set[str]:
+    """Names in a ``dump_caps`` "Extra levels:" (or functions, parameters) section:
+    one tab in, each followed by its Type / Label lines two tabs in."""
+    m = re.search(rf"^{re.escape(label)}:[ \t]*\n((?:\t.*\n?)*)", text, re.M)
+    return set(re.findall(r"^\t(\w+)\s*$", m.group(1), re.M)) if m else set()
 
 
 def caps_from_dump_caps(text: str, caps: RigCaps | None = None) -> RigCaps:
@@ -123,6 +131,7 @@ def caps_from_dump_caps(text: str, caps: RigCaps | None = None) -> RigCaps:
     for label, attr in (("Preamp", "preamp"), ("Attenuator", "attenuator")):
         if m := re.search(rf"^{label}:[ \t]*(.*)$", text, re.M):
             setattr(caps, attr, [int(v) for v in re.findall(r"(\d+)dB", m.group(1)) if int(v)])
+    caps.ext_levels = _extras(text, "Extra levels")
     caps.can_get_ant = bool(re.search(r"^Can get Ant:\s*Y", text, re.M))
     caps.can_set_ant = bool(re.search(r"^Can set Ant:\s*Y", text, re.M))
     # every frequency range lists its antennas ("Antenna list: ANT1 ANT2")
@@ -554,6 +563,8 @@ class RigClient(QObject):
                 self._queue_once("xit", "+z")
             if c.can_get_ant and len(c.antennas) > 1:
                 self._queue_once("ant", "+y 0")     # 0: the antenna in use
+            if "rx_ant" in c.ext_levels:
+                self._queue_once("level:rx_ant", "+l rx_ant")
             self._queue_max_power()
         self._cycle += 1
         self._pump()

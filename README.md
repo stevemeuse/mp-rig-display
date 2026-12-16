@@ -5,7 +5,7 @@ mode, filter width, VFO, split, S-meter / power, gains, keyer speed, RIT/XIT, mo
 and puts the common controls on buttons. Same look as MP Power Meter and
 MP Rotor Control.
 
-Early prototype: version 0.0.6.
+Early prototype: version 0.0.7.
 
 ![Full layout](images/full.png)
 
@@ -63,6 +63,9 @@ Connects to `localhost:4532` by default (Main ▸ Setup to change it).
 * **ANT**: shows the antenna port in use; click to switch to the next one (ANT 1 →
   ANT 2 → ANT 1). Shown only when the radio's Hamlib backend can switch antennas (the
   K3's can; tested on a K3 with Hamlib 4.5.5), and disabled while transmitting.
+* **RX ANT**: on radios that have one (see
+  [Radio-specific features](#radio-specific-features)), switches reception to the
+  separate RX antenna input; lit while it's in use.
 * **Read-outs**: spin the wheel over Power, AF/RF gain, Squelch, Keyer, NR, Mic or Comp
   to adjust them.
 
@@ -86,6 +89,7 @@ commands through rigctld's `send_raw`. Others work around quirks in a backend.
 | Feature | How | Tested |
 |---|---|---|
 | **ATU Tune** button | Taps the ATU TUNE switch: `SWT19;` (K3S/K3/KX3 Programmer's Reference, rev. F6, table 7) | K3, Hamlib 4.5.5 |
+| **RX ANT** button | The backend's `rx_ant` extra level: `L rx_ant 1` / `0`, read with `l rx_ant` (the radio's `AR` command) | K3, Hamlib 4.5.5 |
 
 Hamlib 4.5.5's K3 backend, as seen on a K3:
 

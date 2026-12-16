@@ -1,3 +1,11 @@
+mp-rig-display (0.0.7) unstable; urgency=medium
+
+  * New RX ANT button, next to ANT, on radios whose Hamlib backend offers
+    the rx_ant extra (such as the K3): switches reception to the separate RX
+    antenna input and lights while it's in use.
+
+ -- Steve Meuse (N1JFU) <stevemeuse@users.noreply.github.com>  Tue, 15 Dec 2026 21:56:49 -0500
+
 mp-rig-display (0.0.6) unstable; urgency=medium
 
   * New ANT button (on radios whose Hamlib backend can switch antennas, such

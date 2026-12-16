@@ -151,12 +151,16 @@ class MainWindow(QMainWindow):
         self.b_ant = PillButton("ANT 1", "Switch to the next antenna port "
                                          "(not while transmitting)")
         self.b_ant.clicked.connect(self.next_antenna)
+        self.b_rx_ant = PillButton("RX ANT", "Receive on the separate RX antenna input",
+                                   checkable=True)
+        self.b_rx_ant.clicked.connect(lambda on: self.rig.set_level("rx_ant", 1 if on else 0))
         for b in (self.b_vfo_a, self.b_vfo_b, self.b_copy, self.b_swap):
             top.addWidget(b)
         top.addSpacing(10)
         top.addWidget(self.b_split)
         top.addSpacing(10)
         top.addWidget(self.b_ant)
+        top.addWidget(self.b_rx_ant)
         top.addWidget(self.b_atu)
         top.addStretch(1)
         self.radio_box = ReadoutBox("Radio", sample="Elecraft K3S")
@@ -441,7 +445,7 @@ class MainWindow(QMainWindow):
                 b.setChecked(False)
                 b.setEnabled(False)
         for b in (self.b_vfo_a, self.b_vfo_b, self.b_copy, self.b_swap, self.b_split, self.b_atu,
-                  self.b_ant):
+                  self.b_ant, self.b_rx_ant):
             b.setChecked(False)
             b.setEnabled(False)
         self.b_ant.setText("ANT")
@@ -481,6 +485,7 @@ class MainWindow(QMainWindow):
         self.b_split.setVisible(has_vfo_b)
         self.b_atu.setVisible(self.rig.can_atu_tune())
         self.b_ant.setVisible(self._can_switch_antenna())
+        self.b_rx_ant.setVisible("rx_ant" in caps.ext_levels)
 
         for name, b in self.func_buttons.items():
             if name == "PRE":
@@ -556,6 +561,10 @@ class MainWindow(QMainWindow):
             b.setEnabled(connected)
         self.b_ant.setText(f"ANT {s.ant}" if s.ant else "ANT")
         self.b_ant.setEnabled(connected and not s.ptt)
+        self.b_rx_ant.setVisible("rx_ant" in caps.ext_levels
+                                 and "level:rx_ant" not in self.rig.dropped)
+        self.b_rx_ant.setEnabled(connected)
+        self.b_rx_ant.setChecked(bool(s.levels.get("rx_ant")))
         self.b_vfo_a.setChecked(s.vfo == "VFOA")
         self.b_vfo_b.setChecked(s.vfo == "VFOB")
         self.b_split.setChecked(s.split)

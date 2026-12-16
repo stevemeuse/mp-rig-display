@@ -29,6 +29,16 @@ VFO list: VFOA VFOB
 VFO Ops: UP DOWN 
 Preamp: 1dB
 Attenuator: 10dB
+Extra levels:
+	ifctr
+		Type: NUMERIC
+		Label: IF freq
+	rx_ant
+		Type: CHECKBUTTON
+		Label: RX ANT
+Extra parameters:
+	bandselect
+		Type: COMBO
 Can get Ant:	Y
 Can set Ant:	Y
 TX ranges #1 for ITU1:
@@ -61,6 +71,7 @@ class ParseTests(unittest.TestCase):
         self.assertEqual(c.attenuator, [10])
         self.assertTrue(c.can_get_ant and c.can_set_ant)
         self.assertEqual(c.antennas, [1, 2])
+        self.assertEqual(c.ext_levels, {"ifctr", "rx_ant"})
         bare = caps_from_dump_caps("Model name:\tDummy\nCan set Ant:\tN\n")
         self.assertFalse(bare.can_set_ant)
         self.assertEqual(bare.antennas, [])
