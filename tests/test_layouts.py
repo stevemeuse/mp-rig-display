@@ -92,6 +92,36 @@ class LayoutTests(unittest.TestCase):
         self.assertEqual((w.width(), w.height()), (1100, 520))
         w.close()
 
+    def test_antenna_button(self):
+        from rig_display.hamlib import RigCaps
+        w = MainWindow(Settings())
+        w.show()
+        settle(self.app)
+        w._on_caps(RigCaps(model_number=2029, can_set_ant=False))
+        settle(self.app)
+        self.assertFalse(w.b_ant.isVisible())
+        w._on_caps(RigCaps(model_number=2029, can_get_ant=True, can_set_ant=True, antennas=[1, 2]))
+        settle(self.app)
+        self.assertTrue(w.b_ant.isVisible())
+        sent = []
+        w.rig.set_ant = sent.append
+        w.rig._connected = True
+        w.rig.state.ant = 1
+        w._on_state(w.rig.state)
+        self.assertEqual(w.b_ant.text(), "ANT 1")
+        self.assertTrue(w.b_ant.isEnabled())
+        w.next_antenna()
+        w.rig.state.ant = 2
+        w.next_antenna()
+        self.assertEqual(sent, [2, 1])      # cycles back round
+        w.rig.state.ptt = True              # never while transmitting
+        w._on_state(w.rig.state)
+        self.assertFalse(w.b_ant.isEnabled())
+        w.next_antenna()
+        self.assertEqual(sent, [2, 1])
+        w.rig._connected = False
+        w.close()
+
 
 if __name__ == "__main__":
     unittest.main()

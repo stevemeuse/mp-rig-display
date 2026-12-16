@@ -45,7 +45,7 @@ SLOW_FUNCS = ("NB", "NR", "ANF", "APF", "VOX", "COMP", "TUNER", "RIT", "XIT", "L
 UNSUPPORTED = {-1, -4, -5, -8, -11}
 # Optional queries: dropped at the first failure, or if one answer takes longer
 # than SLOW_QUERY_S (it would hold up the radio for everyone sharing rigctld).
-OPTIONAL_PREFIXES = ("level:", "func:", "rit", "xit", "info", "max_power", "split_freq")
+OPTIONAL_PREFIXES = ("level:", "func:", "rit", "xit", "info", "max_power", "split_freq", "ant")
 SLOW_QUERY_S = 2.0
 # Queries known to fail on a radio, by Hamlib model, so that no client asks them
 # even once. Asking costs more than time: on the K3 (Hamlib 4.5.5) reading APF
@@ -81,6 +81,9 @@ class RigCaps:
     attenuator: list[int] = field(default_factory=list)
     rx_ranges: list[tuple[int, int]] = field(default_factory=list)
     tx_ranges: list[tuple[int, int]] = field(default_factory=list)
+    can_get_ant: bool = False
+    can_set_ant: bool = False
+    antennas: list[int] = field(default_factory=list)     # antenna port numbers: [1, 2]
 
     @property
     def name(self) -> str:
@@ -120,6 +123,11 @@ def caps_from_dump_caps(text: str, caps: RigCaps | None = None) -> RigCaps:
     for label, attr in (("Preamp", "preamp"), ("Attenuator", "attenuator")):
         if m := re.search(rf"^{label}:[ \t]*(.*)$", text, re.M):
             setattr(caps, attr, [int(v) for v in re.findall(r"(\d+)dB", m.group(1)) if int(v)])
+    caps.can_get_ant = bool(re.search(r"^Can get Ant:\s*Y", text, re.M))
+    caps.can_set_ant = bool(re.search(r"^Can set Ant:\s*Y", text, re.M))
+    # every frequency range lists its antennas ("Antenna list: ANT1 ANT2")
+    caps.antennas = sorted({int(n) for line in re.findall(r"^\s*Antenna list:(.*)$", text, re.M)
+                            for n in re.findall(r"\bANT(\d+)\b", line)})
     return caps
 
 
@@ -170,6 +178,7 @@ class RigState:
     power_w: float | None = None         # RFPOWER_METER_WATTS while transmitting
     max_power_w: float | None = None     # RFPOWER 1.0 in watts on this band / mode
     info: str = ""
+    ant: int | None = None               # antenna port in use (1, 2 …)
     levels: dict[str, float] = field(default_factory=dict)
     funcs: dict[str, bool] = field(default_factory=dict)
 
@@ -315,6 +324,13 @@ class RigClient(QObject):
         rx = self.state.vfo or "VFOA"
         tx = "VFOA" if rx == "VFOB" else "VFOB"
         self._set("split", f"+S {1 if on else 0} {tx if on else rx}")
+        self.stateChanged.emit(self.state)
+
+    def set_ant(self, n: int) -> None:
+        """Switch to antenna port ``n`` (Hamlib's generic set_ant; option 0)."""
+        self.state.ant = n
+        self._set("ant", f"+Y {n} 0")
+        self._queue_next("ant", "+y 0")
         self.stateChanged.emit(self.state)
 
     def vfo_op(self, op: str) -> None:
@@ -536,6 +552,8 @@ class RigClient(QObject):
                 self._queue_once("rit", "+j")
             if "XIT" in c.get_funcs:
                 self._queue_once("xit", "+z")
+            if c.can_get_ant and len(c.antennas) > 1:
+                self._queue_once("ant", "+y 0")     # 0: the antenna in use
             self._queue_max_power()
         self._cycle += 1
         self._pump()
@@ -678,6 +696,9 @@ class RigClient(QObject):
             s.rit = int(float(_value(text, "RIT") or 0))
         elif kind == "xit":
             s.xit = int(float(_value(text, "XIT") or 0))
+        elif kind == "ant":
+            if m := re.match(r"ANT(\d+)", _value(text, "AntCurr") or ""):
+                s.ant = int(m.group(1))
         elif kind == "max_power":
             if (v := _value(text, "Power mW")) is not None:
                 s.max_power_w = float(v) / 1000.0

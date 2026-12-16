@@ -22,6 +22,9 @@ Get level: AF(0..0/0) AGC(0..0/0) SQL(0..0/0) MICGAIN(0..0/0) STRENGTH(0..0/0)
 Set level: AF(0..0/0) AGC(0..0/0) SQL(0..0/0) MICGAIN(0..0/0)
 Mode list: USB LSB CW PKTUSB
 VFO list: VFOA VFOB
+Can get Ant:\tY
+Can set Ant:\tY
+\t\tAntenna list: ANT1 ANT2 
 """
 STATE = "1\n2029\n0\n500000.0 30000000.0 0 -1 -1 0x3 0x3\n0 0 0 0 0 0 0\n0 0 0 0 0 0 0\n"
 
@@ -38,6 +41,7 @@ class FakeRigctld(socketserver.ThreadingTCPServer):
         self.steps = {"SQL": 29, "MICGAIN": 60}
         self.units = {"SQL": 0, "MICGAIN": 20}
         self.dropped_mid_command = 0
+        self.ant = 1
         super().__init__(("127.0.0.1", 0), Handler)
 
 
@@ -53,6 +57,12 @@ class Handler(socketserver.StreamRequestHandler):
                 reply = "get_func: APF\nRPRT -5\n"
             elif cmd in ("+u NB", "+l AGC"):
                 reply = f"{cmd[1:]}\nRPRT -8\n"
+            elif cmd == "+y 0":
+                reply = (f"get_ant: 0\nAntCurr: ANT{srv.ant} \nOption: 0\n"
+                         "AntTx: ANT_UNKNOWN \nAntRx: ANT_UNKNOWN \nRPRT 0\n")
+            elif cmd.startswith("+Y "):
+                srv.ant = int(cmd.split()[1])
+                reply = f"set_ant: {srv.ant} 0\nRPRT 0\n"
             elif cmd == "+f":
                 reply = "get_freq:\nFrequency: 50323000\nRPRT 0\n"
             elif cmd == "+m":
@@ -162,6 +172,21 @@ class ClientTests(unittest.TestCase):
         rig.set_level("MICGAIN", 20 / 60)
         run_for(0.5)
         self.assertEqual(srv.units["MICGAIN"], 20)
+        rig.stop()
+
+    def test_antenna_is_read_and_switched(self):
+        srv = self._serve(apf_delay=0.0)
+        rig = RigClient()
+        rig.SLOW_EVERY = 1
+        rig.start("127.0.0.1", srv.server_address[1], poll_ms=100)
+        run_for(1.0)
+        self.assertEqual(rig.caps.antennas, [1, 2])
+        self.assertEqual(rig.state.ant, 1)
+        rig.set_ant(2)
+        run_for(0.5)
+        self.assertEqual(srv.ant, 2)
+        self.assertIn("+Y 2 0", srv.log)
+        self.assertEqual(rig.state.ant, 2)
         rig.stop()
 
     def test_stop_waits_for_the_command_in_flight(self):

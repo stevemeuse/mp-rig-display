@@ -5,7 +5,7 @@ mode, filter width, VFO, split, S-meter / power, gains, keyer speed, RIT/XIT, mo
 and puts the common controls on buttons. Same look as MP Power Meter and
 MP Rotor Control.
 
-Early prototype: version 0.0.5.
+Early prototype: version 0.0.6.
 
 ![Full layout](images/full.png)
 
@@ -60,6 +60,9 @@ Connects to `localhost:4532` by default (Main ▸ Setup to change it).
 * **ATU Tune**: on radios that support it (see
   [Radio-specific features](#radio-specific-features)), starts the internal antenna
   tuner. The radio transmits while it tunes.
+* **ANT**: shows the antenna port in use; click to switch to the next one (ANT 1 →
+  ANT 2 → ANT 1). Shown only when the radio's Hamlib backend can switch antennas (the
+  K3's can; tested on a K3 with Hamlib 4.5.5), and disabled while transmitting.
 * **Read-outs**: spin the wheel over Power, AF/RF gain, Squelch, Keyer, NR, Mic or Comp
   to adjust them.
 

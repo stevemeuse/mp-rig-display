@@ -1,3 +1,11 @@
+mp-rig-display (0.0.6) unstable; urgency=medium
+
+  * New ANT button (on radios whose Hamlib backend can switch antennas, such
+    as the K3): shows the antenna port in use and switches to the next one.
+    It is disabled while transmitting.
+
+ -- Steve Meuse (N1JFU) <stevemeuse@users.noreply.github.com>  Tue, 15 Dec 2026 21:46:58 -0500
+
 mp-rig-display (0.0.5) unstable; urgency=medium
 
   * A second copy of the app connecting to a K3's rigctld (from another

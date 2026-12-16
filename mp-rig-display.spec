@@ -1,5 +1,5 @@
 Name:           mp-rig-display
-Version:        0.0.5
+Version:        0.0.6
 Release:        1%{?dist}
 Summary:        Show and control a radio through Hamlib's rigctld
 License:        GPL-3.0-or-later
@@ -49,6 +49,9 @@ make install DESTDIR=%{buildroot} PREFIX=%{_prefix} PYTHON=%{__python3}
 %{_mandir}/man1/%{name}.1*
 
 %changelog
+* Tue Dec 15 2026 Steve Meuse (N1JFU) <stevemeuse@users.noreply.github.com> - 0.0.6-1
+- New ANT button (on radios whose Hamlib backend can switch antennas, such as the K3): shows the antenna port in use and switches to the next one. It is disabled while transmitting.
+
 * Mon Dec 14 2026 Steve Meuse (N1JFU) <stevemeuse@users.noreply.github.com> - 0.0.5-1
 - A second copy of the app connecting to a K3's rigctld (from another computer, or after a fresh install) could stop rigctld from answering anyone until it was restarted. On a K3 the app no longer asks the three readings the K3's Hamlib backend can't answer (APF, NB, AGC), one of which took 6 s to fail and set this off.
 
