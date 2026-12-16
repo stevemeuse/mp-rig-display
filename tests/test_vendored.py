@@ -1,4 +1,4 @@
-# Vendored from mp-common 0.1.1 (sha256 24b8ec1f5054de9f): edit it there, then run `make sync-common`.
+# Vendored from mp-common 0.2.0 (sha256 c5dbc15cfde5d5b5): edit it there, then run `make sync-common`.
 """Files vendored from mp-common must not be edited in place.
 
 Each vendored file starts with a header giving the mp-common version it came from and a
@@ -17,7 +17,7 @@ HEADER = re.compile(r"^(?:# |<!-- )Vendored from mp-common (\S+) \(sha256 ([0-9a
 
 
 def vendored_files() -> list[Path]:
-    candidates = [*ROOT.glob("*/*.py"), *ROOT.glob("docs/*.md")]
+    candidates = [*ROOT.glob("*/*.py"), *ROOT.glob("docs/*.md"), *ROOT.glob("*.toml")]
     found = []
     for path in sorted(set(candidates)):
         with path.open(encoding="utf-8") as f:

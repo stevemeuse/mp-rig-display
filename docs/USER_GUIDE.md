@@ -1,0 +1,111 @@
+# MP Rig Display: User Guide
+
+MP Rig Display shows what your radio is doing (frequency, mode, filter width, VFO, split,
+S-meter or power, gains, keyer speed, RIT/XIT) and puts the common controls on buttons.
+It talks to the radio through Hamlib's **rigctld**, so it works with any radio Hamlib
+supports, and it shares the radio with your other programs (WSJT-X, loggers and so on).
+
+## Getting connected
+
+MP Rig Display doesn't open the radio's serial port itself: rigctld does. Start rigctld
+for your radio, on this computer or another one on the network, for example:
+
+    rigctld -m 2029 -r /dev/ttyUSB0 -s 38400      # Elecraft K3
+
+`rigctl -l` lists the model numbers.
+
+Then open **Main ▸ Setup…** (Ctrl+,) and fill in **Connect to rigctld**:
+
+| Setting | What it does |
+|---|---|
+| Host | The computer rigctld runs on (`localhost` if it's this one) |
+| Port | rigctld's port, 4532 unless you started it with `-t` |
+| Poll the radio | How often to ask the radio what it's doing: Fast (250 ms), Normal (500 ms), Gentle (1 s) or Slow (2 s) |
+
+A gentler poll leaves more of the radio's serial link for your other programs.
+
+The status bar says what's happening. **Main ▸ Reconnect** (Ctrl+Shift+R) tries again
+straight away; MP Rig Display also retries on its own every few seconds.
+
+`mp-rig-display --host shack-pc --port 4532` connects somewhere else for one run only,
+without changing the saved setting.
+
+## Tuning
+
+- **Mouse wheel over a digit** of the frequency tunes by that digit. The digit under
+  the pointer is underlined.
+- **Double-click the frequency**, or **Radio ▸ Enter frequency…** (Ctrl+F), to type one.
+  It understands `14.074`, `14074`, `14.074.000` and `7074.5 kHz`.
+- **Up / Down** tune 100 Hz, **PgUp / PgDn** 1 kHz. They're on the Radio menu too, as
+  **Tune up 100 Hz**, **Tune down 100 Hz**, **Tune up 1000 Hz** and **Tune down 1000 Hz**.
+- A **band button** returns to the last frequency you used on that band.
+
+## Buttons and read-outs
+
+The **Mode**, **Band** and **Functions** rows are built from what your radio's Hamlib
+backend says it can do, so different radios show different buttons. A lit button is on.
+
+The **read-outs** show the radio's settings and meters. Spin the mouse wheel over
+**Power**, **AF** or **RF gain**, **Squelch**, **Keyer**, **NR**, **Mic** or **Comp** to
+change them. **PTT** shows RX or TX, and **RIT/XIT** the offset.
+
+Some buttons only appear on radios that support them:
+
+- **ATU Tune** starts the radio's internal antenna tuner. The radio transmits while it
+  tunes.
+- **ANT** shows the antenna port in use; click it to switch to the next one. It's
+  disabled while transmitting.
+- **RX ANT** switches reception to the radio's separate RX antenna input; it's lit while
+  in use.
+
+If the radio refuses a reading, or takes more than 2 seconds to answer it, MP Rig
+Display stops asking for it, and remembers that for that radio model. The README's
+**Radio-specific features** section lists what is known about particular radios.
+
+## Layouts
+
+**View** has three layouts, also on the right-click menu.
+
+| Layout | Keys | What it shows |
+|---|---|---|
+| Full | Ctrl+Shift+1 | Everything |
+| Compact | Ctrl+Shift+2 | The VFO buttons, the frequency panel with an RX / TX / OFFLINE indicator, and small mode and band buttons |
+| Minimal | Ctrl+Shift+3 | The frequency panel alone: frequency, mode, filter width and RX / TX / OFFLINE |
+
+Minimal is for information only: it doesn't tune, and the window is always just big
+enough for what it shows. Full and Compact remember their own window sizes.
+
+**Always on top** (View, or the right-click menu) keeps the window above the others.
+
+## Setup
+
+**Main ▸ Setup…** (Ctrl+,), also on the right-click menu, holds the connection settings
+above and **Appearance ▸ Theme**: System, Light or Dark for the menus, dialogs and title
+bar (also View ▸ Theme). **System** follows the desktop's light or dark setting.
+
+MP Rig Display remembers the window's place and size, the layout and the settings.
+
+## Keyboard shortcuts
+
+| Keys | Does |
+|---|---|
+| Ctrl+, | Setup |
+| Ctrl+Shift+R | Reconnect |
+| Ctrl+F | Enter a frequency |
+| Up / Down | Tune 100 Hz |
+| PgUp / PgDn | Tune 1 kHz |
+| Ctrl+Shift+1 / 2 / 3 | Full / Compact / Minimal layout |
+| F1 | This guide |
+| Ctrl+Q | Quit |
+
+## Problems
+
+- **"rigctld not reachable"**: check rigctld is running, and the host and port in Setup.
+  If it's on another computer, check that rigctld wasn't started with `-T 127.0.0.1`
+  (which keeps it to that computer) and that no firewall blocks the port.
+- **"rigctld hasn't answered"**: rigctld has stopped responding. It may need
+  restarting; the radio itself is fine. MP Rig Display never drops the connection in the
+  middle of a command, because that can hang Hamlib 4.5's rigctld for good.
+- **Buttons missing for your radio**: the radio's Hamlib backend doesn't offer them.
+
+Report problems at <https://github.com/stevemeuse/mp-rig-display/issues>.

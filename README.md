@@ -2,8 +2,10 @@
 
 A desktop client for Hamlib's `rigctld`: shows what the radio is doing (frequency,
 mode, filter width, VFO, split, S-meter / power, gains, keyer speed, RIT/XIT, model)
-and puts the common controls on buttons. Same look as MP Power Meter and
-MP Rotor Control.
+and puts the common controls on buttons.
+
+*Part of the MP series: [MP Rotor Control](https://github.com/stevemeuse/mp-rotor-control), [MP Power Meter](https://github.com/stevemeuse/mp-power-meter),
+[MP Rig Display](https://github.com/stevemeuse/mp-rig-display). Shared code and style: [mp-common](https://github.com/stevemeuse/mp-common).*
 
 Early prototype: version 0.0.8.
 

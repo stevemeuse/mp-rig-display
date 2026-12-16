@@ -8,9 +8,10 @@ from pathlib import Path
 from PyQt6.QtCore import QByteArray, QSettings, QSize, Qt, QTimer
 from PyQt6.QtGui import QAction, QActionGroup, QIcon, QKeySequence, QPalette
 from PyQt6.QtWidgets import (QApplication, QGridLayout, QHBoxLayout, QInputDialog, QLabel,
-                             QMainWindow, QMenu, QMessageBox, QVBoxLayout, QWidget)
+                             QMainWindow, QMenu, QVBoxLayout, QWidget)
 
 from . import __author__, __url__, __version__
+from .helpmenu import show_about, show_user_guide
 from .hamlib import AGC_NAMES, PERCENT_LEVELS, RigCaps, RigClient, RigState, format_freq
 from .settings import Settings
 from .setup_dialog import SetupDialog
@@ -323,7 +324,10 @@ class MainWindow(QMainWindow):
             self.theme_actions[key] = a
 
         h = mb.addMenu("&Help")
-        h.addAction("&About", self.about)
+        a = h.addAction("&User guide", self.show_help)
+        a.setShortcut(QKeySequence.StandardKey.HelpContents)
+        h.addSeparator()
+        h.addAction(f"&About {APP_NAME}", self.about)
 
     def _context_menu(self, pos) -> None:
         menu = QMenu(self)
@@ -699,17 +703,13 @@ class MainWindow(QMainWindow):
         if self.theme is not None and self.theme.mode != key:
             self.theme.set_mode(key)
 
+    def show_help(self) -> None:
+        show_user_guide(self, ROOT / "docs" / "USER_GUIDE.md", f"{APP_NAME} — User Guide")
+
     def about(self) -> None:
         # No Hamlib version line: rigctld doesn't report one, and it may be on another machine.
-        QMessageBox.about(
-            self, f"About {APP_NAME}",
-            f"<h3>{APP_NAME} {__version__}</h3>"
-            "<p><i>MP stands for Meat Proxy.</i></p>"
-            "<p>Shows and controls a radio through Hamlib's rigctld.</p>"
-            f"<p>By {__author__}</p>"
-            f'<p><a href="{__url__}">{__url__}</a><br>'
-            f'Report problems: <a href="{__url__}/issues">GitHub issues</a></p>'
-            "<p>License: GNU GPL v3 or later.</p>")
+        show_about(self, APP_NAME, __version__, "Shows and controls a radio through Hamlib's rigctld.",
+                   __author__, __url__)
 
     def closeEvent(self, e) -> None:
         self.rig.stop()

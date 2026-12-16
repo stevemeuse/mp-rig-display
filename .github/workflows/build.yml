@@ -14,7 +14,7 @@ permissions:
 
 jobs:
   versions:
-    name: Check version numbers agree
+    name: Check version numbers agree, lint
     runs-on: ubuntu-24.04
     outputs:
       version: ${{ steps.check.outputs.version }}
@@ -35,6 +35,8 @@ jobs:
             echo "::error::Tag ${GITHUB_REF_NAME} does not match version $app"; exit 1
           fi
           echo "version=$app" >> "$GITHUB_OUTPUT"
+      - name: Lint (ruff, with the shared ruff.toml)
+        run: pipx run ruff==0.17.7 check .
 
   deb:
     name: Debian/Ubuntu package

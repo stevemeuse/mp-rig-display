@@ -20,13 +20,13 @@ RPRT 0
 K3_CAPS = """Caps dump for model:	2029
 Model name:	K3
 Mfg name:	Elecraft
-Get functions: NB VOX APF LOCK RIT XIT DUAL_WATCH DIVERSITY SEND_MORSE 
-Set functions: NB VOX APF LOCK RIT XIT DUAL_WATCH DIVERSITY SEND_MORSE 
-Get level: PREAMP(0..0/0) ATT(0..0/0) AF(0..0/0) KEYSPD(8..50/1) STRENGTH(0..0/0) 
-Set level: PREAMP(0..0/0) ATT(0..0/0) AF(0..0/0) KEYSPD(8..50/1) 
-Mode list: AM CW USB LSB RTTY FM CWR RTTYR PKTLSB PKTUSB 
-VFO list: VFOA VFOB 
-VFO Ops: UP DOWN 
+Get functions: NB VOX APF LOCK RIT XIT DUAL_WATCH DIVERSITY SEND_MORSE
+Set functions: NB VOX APF LOCK RIT XIT DUAL_WATCH DIVERSITY SEND_MORSE
+Get level: PREAMP(0..0/0) ATT(0..0/0) AF(0..0/0) KEYSPD(8..50/1) STRENGTH(0..0/0)
+Set level: PREAMP(0..0/0) ATT(0..0/0) AF(0..0/0) KEYSPD(8..50/1)
+Mode list: AM CW USB LSB RTTY FM CWR RTTYR PKTLSB PKTUSB
+VFO list: VFOA VFOB
+VFO Ops: UP DOWN
 Preamp: 1dB
 Attenuator: 10dB
 Extra levels:
@@ -43,9 +43,9 @@ Can get Ant:	Y
 Can set Ant:	Y
 TX ranges #1 for ITU1:
 	1800000 Hz - 2000000 Hz
-		Antenna list: ANT1 ANT2 
+		Antenna list: ANT1 ANT2
 	50000000 Hz - 54000000 Hz
-		Antenna list: ANT1 ANT2 
+		Antenna list: ANT1 ANT2
 RPRT 0
 """
 

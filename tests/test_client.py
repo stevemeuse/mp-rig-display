@@ -2,7 +2,6 @@
 APF takes 6 s and fails with ETIMEOUT, NB and AGC fail with EPROTO.
 The client must never disconnect mid-command, and must stop asking."""
 
-import socket
 import socketserver
 import threading
 import time
@@ -28,7 +27,7 @@ Extra levels:
 \t\tLabel: RX ANT
 Can get Ant:\tY
 Can set Ant:\tY
-\t\tAntenna list: ANT1 ANT2 
+\t\tAntenna list: ANT1 ANT2
 """
 STATE = "1\n2029\n0\n500000.0 30000000.0 0 -1 -1 0x3 0x3\n0 0 0 0 0 0 0\n0 0 0 0 0 0 0\n"
 

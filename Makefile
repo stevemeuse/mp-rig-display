@@ -7,9 +7,9 @@ DESTDIR  ?=
 PYTHON   ?= /usr/bin/python3
 COMMON   ?= ../mp-common
 APPDIR    = $(PREFIX)/share/$(NAME)
-DISTFILES = Makefile README.md LICENSE $(NAME) $(NAME).spec rig_display tests data debian images
+DISTFILES = Makefile README.md LICENSE $(NAME) $(NAME).spec rig_display tests docs data debian images
 
-.PHONY: all run install uninstall test dist deb rpm clean sync-common check-common
+.PHONY: all run install uninstall test dist deb rpm clean lint bump sync-common check-common
 
 all:
 	@:
@@ -18,10 +18,11 @@ run:
 	$(PYTHON) -m rig_display
 
 install:
-	install -d $(DESTDIR)$(APPDIR)/rig_display $(DESTDIR)$(PREFIX)/bin \
+	install -d $(DESTDIR)$(APPDIR)/rig_display $(DESTDIR)$(APPDIR)/docs $(DESTDIR)$(PREFIX)/bin \
 	           $(DESTDIR)$(PREFIX)/share/applications $(DESTDIR)$(PREFIX)/share/icons/hicolor/scalable/apps \
 	           $(DESTDIR)$(PREFIX)/share/metainfo $(DESTDIR)$(PREFIX)/share/man/man1
 	install -m 644 rig_display/*.py $(DESTDIR)$(APPDIR)/rig_display/
+	install -m 644 docs/USER_GUIDE.md $(DESTDIR)$(APPDIR)/docs/
 	install -m 644 data/$(NAME).svg $(DESTDIR)$(PREFIX)/share/icons/hicolor/scalable/apps/
 	install -m 644 data/$(NAME).desktop $(DESTDIR)$(PREFIX)/share/applications/
 	install -m 644 data/$(NAME).metainfo.xml $(DESTDIR)$(PREFIX)/share/metainfo/
@@ -44,6 +45,13 @@ sync-common:
 
 check-common:
 	$(PYTHON) $(COMMON)/sync.py --check . rig_display
+
+# make bump V=X.Y.Z NOTES=notes.txt: the version in all five places, with changelog entries
+bump:
+	$(PYTHON) $(COMMON)/bump.py . rig_display $(V) --notes $(NOTES)
+
+lint:
+	ruff check .
 
 # Everything built here (tarball, .deb, .rpm) lands in ./dist, never in the parent directory.
 DISTDIR  := $(CURDIR)/dist

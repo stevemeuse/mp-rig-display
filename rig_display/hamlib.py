@@ -24,10 +24,10 @@ import time
 from collections import deque
 from dataclasses import dataclass, field
 
-from PyQt6.QtCore import QObject, QTimer, pyqtSignal
-from PyQt6.QtNetwork import QAbstractSocket, QTcpSocket
+from PyQt6.QtCore import QTimer, pyqtSignal
 
 from . import DEFAULT_RIGCTLD_PORT
+from .hamlib_client import Command, HamlibClient
 
 # Levels shown 0-100 %; the rest are plain numbers.
 PERCENT_LEVELS = {"AF", "RF", "SQL", "NR", "RFPOWER", "MICGAIN", "COMP", "MONITOR_GAIN", "NOTCHF",
@@ -203,43 +203,27 @@ def _bare_value(reply: list[str]) -> str | None:
     return body[-1] if body else None
 
 
-class RigClient(QObject):
-    """Asynchronous rigctld client. One command in flight at a time."""
+class RigClient(HamlibClient):
+    """Asynchronous rigctld client. One command in flight at a time; the connection,
+    queue and reply framing come from hamlib_client.HamlibClient."""
 
-    connectedChanged = pyqtSignal(bool)
     capsChanged = pyqtSignal(object)        # RigCaps
     stateChanged = pyqtSignal(object)       # RigState (the same object, updated in place)
-    statusMessage = pyqtSignal(str)        # notes for the status bar; "" clears them
-    errorOccurred = pyqtSignal(str)
     droppedChanged = pyqtSignal(int, object)   # model number, set of refused queries
 
+    DAEMON = "rigctld"
     # Never cut the connection while rigctld is mid-command: Hamlib 4.5's rigctld
     # can wedge for good when a client disconnects during a radio transaction.
     # After SLOW_MS we only say the radio is slow; after DEAD_MS rigctld itself
     # is assumed stuck and the connection is dropped.
     SLOW_MS = 8000
     DEAD_MS = 60000
-    RECONNECT_MS = 3000
+    DEAD_HINT = "It may need restarting."
     SLOW_EVERY = 5               # slow poll once per this many fast cycles
 
     def __init__(self, parent=None):
         super().__init__(parent)
-        self._sock = QTcpSocket(self)
-        self._sock.connected.connect(self._on_connected)
-        self._sock.disconnected.connect(self._on_disconnected)
-        self._sock.readyRead.connect(self._on_ready_read)
-        self._sock.errorOccurred.connect(self._on_socket_error)
         self._host, self._port = "localhost", DEFAULT_RIGCTLD_PORT
-        self._want = False
-        self._connected = False
-        # (kind, command line, is_set)
-        self._queue: deque[tuple[str, str, bool]] = deque()
-        self._inflight: tuple[str, str, bool] | None = None
-        self._inflight_seq = 0
-        self._seq = 0
-        self._last_set_seq: dict[str, int] = {}
-        self._buf = b""
-        self._reply: list[str] = []
         self._fails: dict[str, int] = {}
         self._dropped: set[str] = set()
         self._cycle = 0
@@ -251,63 +235,29 @@ class RigClient(QObject):
         self.caps = RigCaps()
         self.state = RigState()
         self.poll_ms = 500
-        self._sent_at = 0.0
         self.known_bad: dict[int, set[str]] = {}     # model number -> queries it refuses
         self.builtin_refused = KNOWN_REFUSED          # the same, known in advance
-        self._poll = QTimer(self, timeout=self._queue_poll)
         # After ATU Tune: watch PTT closely so a short tune cycle shows up.
         self._watch_tx_until = 0.0
         self._watch_tx_seen = False
         self._tx_watch = QTimer(self, interval=100, timeout=self._watch_tx)
-        self._cmd_timer = QTimer(self, singleShot=True, interval=self.SLOW_MS,
-                                 timeout=self._on_cmd_slow)
-        self._dead_timer = QTimer(self, singleShot=True, interval=self.DEAD_MS,
-                                  timeout=self._on_cmd_timeout)
-        self._reconnect = QTimer(self, singleShot=True, interval=self.RECONNECT_MS,
-                                 timeout=self._try_connect)
 
     # ------------------------------------------------------------------ API
-    @property
-    def is_connected(self) -> bool:
-        return self._connected
-
     @property
     def dropped(self) -> set[str]:
         """Queries the radio refused, so no longer polled (e.g. 'level:AGC')."""
         return self._dropped
 
-    @property
-    def address(self) -> str:
-        return f"{self._host}:{self._port}"
-
     def start(self, host: str, port: int, poll_ms: int = 500) -> None:
         self.stop()
-        self._host, self._port, self.poll_ms = host, port, poll_ms
-        self._want = True
-        self._try_connect()
+        self.poll_ms = poll_ms
+        self.connect_to(host, port)
 
     def stop(self, wait_ms: int = 8000) -> None:
         """Disconnect, but first let a command already sent to the radio finish
         (up to ``wait_ms``): see SLOW_MS."""
-        self._want = False
-        for t in (self._poll, self._reconnect, self._tx_watch):
-            t.stop()
-        self._queue.clear()
-        if self._inflight and self._sock.state() == QAbstractSocket.SocketState.ConnectedState:
-            deadline = time.monotonic() + wait_ms / 1000
-            while self._inflight and time.monotonic() < deadline:
-                if self._sock.waitForReadyRead(200):
-                    self._on_ready_read()
-        for t in (self._cmd_timer, self._dead_timer):
-            t.stop()
-        self._inflight = None
-        if self._sock.state() == QAbstractSocket.SocketState.ConnectedState:
-            self._sock.disconnectFromHost()
-            if self._sock.state() != QAbstractSocket.SocketState.UnconnectedState:
-                self._sock.waitForDisconnected(500)
-        if self._sock.state() != QAbstractSocket.SocketState.UnconnectedState:
-            self._sock.abort()
-        self._set_connected(False)
+        self._tx_watch.stop()
+        self.close_link(wait_ms)
 
     # set commands --------------------------------------------------------
     def set_freq(self, hz: int) -> None:
@@ -427,7 +377,7 @@ class RigClient(QObject):
     def _watch_tx(self) -> None:
         """Poll PTT every 100 ms for up to 10 s, or until the radio has keyed and unkeyed."""
         done = self._watch_tx_seen and not self.state.ptt
-        if done or time.monotonic() > self._watch_tx_until or not self._connected:
+        if done or time.monotonic() > self._watch_tx_until or not self.is_connected:
             self._tx_watch.stop()
             return
         urgent = [("ptt", "+t")]
@@ -436,13 +386,11 @@ class RigClient(QObject):
             if "RFPOWER_METER_WATTS" in self.caps.get_levels:
                 urgent.append(("level:RFPOWER_METER_WATTS", "+l RFPOWER_METER_WATTS"))
         # first in line after any set, ahead of the routine polls
-        sets = sum(1 for c in self._queue if c[2])
         for kind, line in reversed(urgent):
-            if self._inflight and self._inflight[0] == kind:
+            if self._inflight and self._inflight.kind == kind:
                 continue
-            self._queue = deque(c for c in self._queue if c[0] != kind or c[2])
-            self._queue.insert(sets, (kind, line, False))
-        self._pump()
+            self._read_next(kind, line)
+        self.pump()
 
     def send_raw(self, kind: str, text: str) -> None:
         """A raw radio command that has no reply (Elecraft SET commands).
@@ -458,42 +406,27 @@ class RigClient(QObject):
     # ------------------------------------------------------------ internals
     def _set(self, kind: str, line: str) -> None:
         """Queue a set ahead of the polls, replacing an unsent one of the same kind."""
-        self._queue = deque(c for c in self._queue if not (c[2] and c[0] == kind))
-        sets = sum(1 for c in self._queue if c[2])
-        self._queue.insert(sets, (kind, line, True))
-        self._pump()
+        self.enqueue_set(kind, line)
+        self.pump()
+
+    def _read_next(self, kind: str, line: str) -> None:
+        """A read straight after the queued sets, replacing a waiting read of its kind."""
+        self._queue = deque(c for c in self._queue if c.kind != kind or c.is_set)
+        sets = sum(1 for c in self._queue if c.is_set)
+        self._queue.insert(sets, Command(kind, line))
 
     def _queue_next(self, kind: str, line: str) -> None:
         """A read to send straight after the queued sets (reading back a change)."""
-        self._queue = deque(c for c in self._queue if c[0] != kind or c[2])
-        sets = sum(1 for c in self._queue if c[2])
-        self._queue.insert(sets, (kind, line, False))
-        self._pump()
+        self._read_next(kind, line)
+        self.pump()
 
     def _queue_once(self, kind: str, line: str) -> None:
-        if kind in self._dropped:
-            return
-        if any(c[0] == kind and not c[2] for c in self._queue):
-            return
-        if self._inflight and self._inflight[0] == kind and not self._inflight[2]:
-            return
-        self._queue.append((kind, line, False))
+        if kind not in self._dropped:
+            self.enqueue(kind, line)
 
-    def _try_connect(self) -> None:
-        if not self._want or self._sock.state() != QAbstractSocket.SocketState.UnconnectedState:
-            return
-        self._sock.connectToHost(self._host, self._port)
-
-    def _set_connected(self, value: bool) -> None:
-        if value != self._connected:
-            self._connected = value
-            self.connectedChanged.emit(value)
-
-    def _on_connected(self) -> None:
-        self._buf, self._reply, self._inflight = b"", [], None
+    def on_link_up(self) -> None:
         self._fails.clear()
         self._dropped.clear()
-        self._last_set_seq.clear()
         self._cycle = 0
         self._max_power_key = None
         self._level_step.clear()
@@ -501,42 +434,24 @@ class RigClient(QObject):
         self._nudge = None
         self.caps = RigCaps()
         self.state = RigState()
-        self._set_connected(True)
         self.statusMessage.emit("")       # the status bar's connection label says the rest
-        self._queue.append(("dump_state", "+\\dump_state", False))
-        self._queue.append(("dump_caps", "+\\dump_caps", False))
-        self._queue.append(("info", "+\\get_info", False))
-        self._queue_poll()
-        self._poll.start(self.poll_ms)
+        self.enqueue("dump_state", "+\\dump_state")
+        self.enqueue("dump_caps", "+\\dump_caps")
+        self.enqueue("info", "+\\get_info")
 
-    def _on_disconnected(self) -> None:
-        self._poll.stop()
+    def on_link_down(self) -> None:
         self._tx_watch.stop()
-        self._cmd_timer.stop()
-        self._dead_timer.stop()
-        self._inflight = None
         self._queue.clear()
-        self._set_connected(False)
-        if self._want:
-            self.statusMessage.emit("Lost connection to rigctld; retrying …")
-            self._reconnect.start(self.RECONNECT_MS)
 
-    def _on_socket_error(self, _err) -> None:
-        if self._want and not self._connected:
-            self.statusMessage.emit(f"rigctld not reachable at {self.address} "
-                                    f"({self._sock.errorString()}); retrying …")
-            self._sock.abort()
-            self._reconnect.start(self.RECONNECT_MS)
-
-    def _queue_poll(self) -> None:
-        if any(not c[2] for c in self._queue):
+    def queue_poll(self) -> None:
+        if any(not c.is_set for c in self._queue):
             # the last cycle hasn't finished: never pile polls up behind a slow radio
-            self._pump()
+            self.pump()
             return
         if self._cycle > 0 and any(k.startswith("dump") for k, *_ in
                                    [*self._queue, *([self._inflight] if self._inflight else [])]):
             # still waiting for the capability dumps: don't flood the queue
-            self._pump()
+            self.pump()
             return
         c = self.caps
         self._queue_once("freq", "+f")
@@ -567,7 +482,7 @@ class RigClient(QObject):
                 self._queue_once("level:rx_ant", "+l rx_ant")
             self._queue_max_power()
         self._cycle += 1
-        self._pump()
+        self.pump()
 
     def _queue_max_power(self) -> None:
         """Full-scale watts (RFPOWER = 1.0) for this band and mode, for the power bar."""
@@ -579,62 +494,18 @@ class RigClient(QObject):
             self._max_power_key = key
             self._queue_once("max_power", f"+\\power2mW 1.0 {s.freq} {s.mode}")
 
-    def _pump(self) -> None:
-        if not self._connected or self._inflight or not self._queue:
-            return
-        self._inflight = self._queue.popleft()
-        self._seq += 1
-        self._inflight_seq = self._seq
-        if self._inflight[2]:
-            self._last_set_seq[self._inflight[0]] = self._seq
-        self._reply = []
-        self._sent_at = time.monotonic()
-        self._sock.write((self._inflight[1] + "\n").encode())
-        self._cmd_timer.start()
-        self._dead_timer.start()
-
-    def _on_ready_read(self) -> None:
-        self._buf += bytes(self._sock.readAll())
-        while b"\n" in self._buf:
-            raw, self._buf = self._buf.split(b"\n", 1)
-            line = raw.decode(errors="replace").rstrip()
-            if not line.strip():
-                continue
-            self._reply.append(line)
-            if line.startswith("RPRT"):
-                self._finish_reply()
-
-    def _stale(self, kind: str, seq: int) -> bool:
-        """A poll answer that a newer (or still queued) set has overtaken."""
-        if any(c[2] and c[0] == kind for c in self._queue):
-            return True
-        return self._last_set_seq.get(kind, 0) > seq
-
-    def _finish_reply(self) -> None:
-        self._cmd_timer.stop()
-        self._dead_timer.stop()
-        took = time.monotonic() - self._sent_at
-        if self._inflight is None:
-            self._reply = []
-            return
-        kind, line, is_set = self._inflight
-        seq = self._inflight_seq
-        reply, self._reply, self._inflight = self._reply, [], None
-        try:
-            code = int(reply[-1].split()[1])
-        except (IndexError, ValueError):
-            code = 0
+    def on_reply(self, cmd: Command, reply: list[str], code: int, seq: int, took: float) -> None:
+        kind, line, is_set = cmd
         if took > self.SLOW_MS / 1000:
             self.statusMessage.emit("")   # clear "Waiting for the radio …"
         if code != 0:
             self._on_failure(kind, line, is_set, code)
-        elif not is_set and not self._stale(kind, seq):
+        elif not is_set and not self.is_stale(kind, seq):
             self._apply(kind, reply)
             if took > SLOW_QUERY_S and kind.startswith(OPTIONAL_PREFIXES):
                 self._drop(kind)
         elif is_set and kind.startswith("op:"):
             self._queue_once("freq", "+f")
-        self._pump()
 
     def _on_failure(self, kind: str, line: str, is_set: bool, code: int) -> None:
         if is_set:
@@ -736,18 +607,8 @@ class RigClient(QObject):
                 s.funcs[kind[5:]] = v.strip() == "1"
         self.stateChanged.emit(s)
 
-    def _on_cmd_slow(self) -> None:
-        kind = self._inflight[0] if self._inflight else "?"
-        self.statusMessage.emit(f"Waiting for the radio (rigctld still working on '{kind}') …")
-
-    def _on_cmd_timeout(self) -> None:
-        kind = self._inflight[0] if self._inflight else "?"
-        self.errorOccurred.emit(f"rigctld hasn't answered '{kind}' in {self.DEAD_MS // 1000} s; "
-                                "it may need restarting. Reconnecting …")
-        self._cmd_timer.stop()
-        self._inflight = None
-        self._sock.abort()
-        self._on_disconnected()
+    def on_slow(self, cmd: Command) -> None:
+        self.statusMessage.emit(f"Waiting for the radio (rigctld still working on '{cmd.kind}') …")
 
 
 def s_units(db_over_s9: float) -> str:

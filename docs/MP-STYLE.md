@@ -1,4 +1,4 @@
-<!-- Vendored from mp-common 0.1.1 (sha256 a8ee0586d098b922): edit it there, then run `make sync-common`. -->
+<!-- Vendored from mp-common 0.2.0 (sha256 286be6afe9e341af): edit it there, then run `make sync-common`. -->
 # MP series style guide
 
 The house style for the MP ("Meat Proxy") amateur-radio programs by Steve Meuse, N1JFU:
@@ -188,7 +188,9 @@ the left; permanent labels on the right, ending with the **connection label**: g
 
 ### About box
 
-`QMessageBox.about(self, f"About {APP_NAME}", ...)` with, in order:
+`helpmenu.show_about(self, APP_NAME, __version__, description, __author__, __url__, ...)`
+(vendored, §9) lays it out as below. `extra=[f"Hamlib: {v}"]` adds the Hamlib paragraph;
+`credits=[...]` adds data credits after the licence.
 
 ```html
 <h3>MP Noun Noun {__version__}</h3>
@@ -200,6 +202,13 @@ Report problems: <a href="{__url__}/issues">GitHub issues</a></p>
 <p>Hamlib: {version}</p>                       <!-- only apps that use Hamlib -->
 <p>License: GNU GPL v3 or later.<br>Data credits...</p>
 ```
+
+### User guide
+
+Help ▸ User guide (F1) opens `docs/USER_GUIDE.md` with
+`helpmenu.show_user_guide(self, ROOT / "docs" / "USER_GUIDE.md", f"{APP_NAME} — User Guide")`.
+A second F1 brings the open window forward. The Makefile installs the guide to
+`share/<name>/docs/`, so `ROOT / "docs"` works installed and from the source tree.
 
 ### Window icon
 
@@ -260,7 +269,8 @@ Connect automatically at start-up; never block the GUI while connecting.
 
 - Network clients are **event-driven `QTcpSocket`** on the GUI thread: a command queue,
   one command in flight, a timeout per command, automatic reconnect with a retry timer.
-  `RotorClient` and `RigClient` are the reference.
+  For a Hamlib daemon, subclass `HamlibClient` (vendored `hamlib_client.py`):
+  `RotorClient` and `RigClient` are the examples.
 - Hamlib daemons are spoken to in the extended protocol (`+` prefix, replies end with
   `RPRT n`).
 - Blocking serial I/O goes in a `QThread` worker that sends results back by signal. The
@@ -317,7 +327,10 @@ the apps) holds the canonical copy; `make sync-common` copies them in, each with
 | `style.py` | palette, `swr_color`, `paint_panel`, `big_font`, `ReadoutBox`, `PillButton`, `Hud` |
 | `serialports.py` | serial-port listing |
 | `settings_base.py` | `SettingsBase`: the dataclass `load()` / `save()` loop (`APP = "mp-noun-noun"`) |
-| `hamlib_client.py` | *planned:* the `QTcpSocket` queue / RPRT / reconnect base class |
+| `hamlib_client.py` | `HamlibClient`: connect / reconnect, command queue, RPRT framing, timeouts |
+| `helpmenu.py` | `show_user_guide()` and `show_about()` for the Help menu |
+
+`ruff.toml` (the lint rules) is vendored the same way, at the top of each repo.
 
 - Never edit a vendored copy. `tests/test_vendored.py` (itself vendored) checks each
   header's hash, so an edit in place fails `make test` and CI.
@@ -330,11 +343,13 @@ the apps) holds the canonical copy; `make sync-common` copies them in, each with
 ## 10. Packaging and release
 
 - One `Makefile` install recipe used by both `debian/rules` and the RPM spec.
-  Targets: `install uninstall test run dist deb rpm clean sync-common check-common`.
+  Targets: `install uninstall test lint run dist deb rpm clean bump sync-common check-common`.
   All build output lands in `./dist/`.
 - `.gitignore` covers `__pycache__/`, `*.pyc`, `dist/` and every debhelper output
   (`debian/<name>/`, `debian/.debhelper/`, `debian/*.debhelper`, `debian/*.debhelper.log`,
   `debian/*.substvars`, `debian/files`, `debian/debhelper-build-stamp`).
+- `make lint` runs ruff with the vendored `ruff.toml`; CI's first job does the same and
+  must pass.
 - CI (`.github/workflows/build.yml`) builds and installs both packages. The Fedora job runs
   in `quay.io/fedora/fedora:latest`, not Docker Hub's `fedora:latest`: Docker Hub refuses
   GitHub's shared runners when they hit its pull limit, and the job then fails before it starts.
@@ -348,7 +363,9 @@ the apps) holds the canonical copy; `make sync-common` copies them in, each with
 - Changelog bullets are written for users: what changed and where to find it
   ("New theme option (View > Theme, or Setup): ..."). The same text goes in all three
   changelogs. The release notes are generated from the newest spec `%changelog` entry.
-- Release: bump all five, `make test`, commit `MP Noun Noun X.Y.Z: <summary>`, tag
+- `make bump V=X.Y.Z NOTES=notes.txt` (one change a line) writes all five and the three
+  changelog entries, using mp-common's `bump.py`.
+- Release: `make bump`, `make test`, commit `MP Noun Noun X.Y.Z: <summary>`, tag
   `vX.Y.Z`, push the commit and the tag. CI builds and checks both packages and
   publishes the GitHub Release.
 - Versions: `0.0.x` while experimental, `0.x` once used for real, `1.x` when it's

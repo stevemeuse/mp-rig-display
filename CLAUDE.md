@@ -13,10 +13,10 @@ packaging and release. This file only adds what is specific to this repo.
 
 ## Layout
 
-- `hamlib.py`: `RigClient` (QTcpSocket, extended protocol): reads `\dump_state` and
-  `\dump_caps` on connect, then a fast poll set every cycle and a slow set every few.
-  Sets jump the queue and replace an unsent set of the same kind; a poll answer older
-  than a set is ignored. Queries a radio refuses are dropped (and remembered per model
+- `hamlib.py`: `RigClient`, a `HamlibClient` (from `hamlib_client.py`): reads
+  `\dump_state` and `\dump_caps` on connect, then a fast poll set every cycle and a slow
+  set every few. Sets jump the queue and replace an unsent set of the same kind; a poll
+  answer older than a set is ignored. Queries a radio refuses are dropped (and remembered per model
   in the `refused` setting).
 - `app.py`: MainWindow, Radio menu, layouts (Full / Compact / Minimal), `main()`
 - `widgets.py`: VFO, S-meter and other painted widgets
@@ -24,9 +24,10 @@ packaging and release. This file only adds what is specific to this repo.
 
 ## Specific to this app
 
-- `theme.py`, `style.py`, `settings_base.py`, `docs/MP-STYLE.md` and
-  `tests/test_vendored.py` are vendored from `../mp-common`: never edit them here. Change
-  mp-common, then `make sync-common` (`make check-common` shows whether a sync is due).
+- `theme.py`, `style.py`, `settings_base.py`, `hamlib_client.py`, `helpmenu.py`,
+  `ruff.toml`, `docs/MP-STYLE.md` and `tests/test_vendored.py` are vendored from
+  `../mp-common`: never edit them here. Change mp-common, then `make sync-common`
+  (`make check-common` shows whether a sync is due).
 - Only poll what the backend says it can read; never hammer a shared rigctld (another
   program, such as a logger, may be using the same radio).
 - Radio-specific workarounds are keyed by Hamlib model number (`ATU_TUNE_RAW`, the
@@ -39,6 +40,4 @@ packaging and release. This file only adds what is specific to this repo.
 
 ## Known gaps (older than the style guide)
 
-When working in these areas, move them to the style guide's pattern; don't copy them.
-
-1. **Help menu** has only About: add a User guide (F1) backed by `docs/USER_GUIDE.md`.
+None at present. When you find one, list it here.
