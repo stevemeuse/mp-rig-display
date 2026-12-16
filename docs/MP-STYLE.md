@@ -1,0 +1,373 @@
+# MP series style guide
+
+The house style for the MP ("Meat Proxy") amateur-radio programs by Steve Meuse, N1JFU:
+MP Rotor Control, MP Power Meter, MP Rig Display and whatever comes next. Each program
+is its own repo and release, but they should look, behave, build and read as one family.
+
+**Canonical copy:** `mp-common/MP-STYLE.md`. Each app repo carries a copy at
+`docs/MP-STYLE.md`; edit the canonical one and copy it out, never the other way round.
+
+Where an existing app doesn't match this guide yet, its `CLAUDE.md` lists the gap under
+"Known gaps". When you touch that area, move it toward this guide; never copy an old
+pattern into new code just because the file around it still uses it.
+
+---
+
+## 1. Platform and dependencies
+
+- Python 3 (whatever Debian stable / Ubuntu LTS / current Fedora ship) and **PyQt6**.
+  Nothing from PyPI that isn't packaged by both Debian and Fedora.
+- Allowed runtime dependencies: PyQt6 (incl. QtNetwork, QtDBus), pyserial, numpy (only
+  where really needed), Hamlib's command-line tools (`rigctld`, `rotctld`, ...),
+  python3-keyring as a *Recommends*. Anything else needs a reason in the README.
+- No build step, no compiled code, no `pip install`. The app runs straight from the
+  source tree and installs with `make install`.
+- Linux desktop first: X11 and Wayland, GNOME / Cinnamon / KDE / XFCE. Raspberry Pi OS
+  counts as a target, so don't be wasteful with CPU.
+
+## 2. Naming
+
+| Thing | Rule | Example |
+|---|---|---|
+| Display name | `MP <Noun> <Noun>` | MP Rig Display |
+| Repo, package, binary, desktop file, icon, QSettings org/app | `mp-noun-noun` | `mp-rig-display` |
+| Python package | `noun_noun` | `rig_display` |
+| Daemon | `<name>d` | `mp-power-meterd` |
+| Command-line tool | `<name>-cli` | `mp-power-meter-cli` |
+| Settings folder | `~/.config/<name>/` (QSettings) | `~/.config/mp-rig-display/` |
+| Window title | `MP App — <device or context>` (em dash) | `MP Rig Display — Elecraft K3` |
+
+### TCP ports
+
+Daemons in the series sit next to Hamlib's: ampctld 4531, rigctld 4532, rotctld 4533.
+
+| Port | Used by |
+|---|---|
+| 4534 | mp-power-meterd |
+| 4535+ | next MP daemon: take the next free number and add it here |
+
+## 3. Repository layout
+
+```
+mp-noun-noun/
+  noun_noun/            the Python package
+    __init__.py         __version__, __author__, __url__, DEFAULT_*_PORT constants
+    __main__.py         --version / --help, then app.main()
+    app.py              MainWindow and main()
+    settings.py         Settings dataclass (QSettings)
+    setup_dialog.py     the Setup… dialog
+    theme.py            System / Light / Dark (vendored, see §9)
+    style.py            palette and panel widgets (vendored, see §9)
+    widgets.py          app-specific painted widgets
+    <device>.py         protocol / client code, no widgets
+  tests/
+    __init__.py         offscreen Qt + throwaway XDG_CONFIG_HOME (see §8)
+    test_*.py
+  data/
+    launcher.in  mp-noun-noun.{desktop,metainfo.xml,svg,1}
+  docs/
+    USER_GUIDE.md       shown by Help ▸ User guide
+    MP-STYLE.md         copy of this file
+  debian/  mp-noun-noun.spec  Makefile  .github/workflows/build.yml
+  images/               README screenshots
+  mp-noun-noun          run-from-source launcher (executable)
+  README.md  LICENSE  CLAUDE.md  .gitignore
+```
+
+- `__init__.py` holds:
+  ```python
+  """MP Noun Noun: one-line description."""
+
+  __version__ = "0.1.0"
+  __author__ = "Steve Meuse, N1JFU"
+  __url__ = "https://github.com/stevemeuse/mp-noun-noun"
+  ```
+- Protocol / device code doesn't import QtWidgets, so it can be tested without a window.
+
+## 4. Look
+
+The canvas is **always dark**. The Theme setting (§5) only changes the chrome: the
+menu bar, menus, dialogs and title bar.
+
+### Palette (names from `style.py`)
+
+| Name | Value | Meaning |
+|---|---|---|
+| `BG_COLOR` | `#10161c` | canvas, status bar |
+| `SPACE_COLOR` | `#1a232c` | window background around the canvas |
+| `TEXT_COLOR` | `#e8eef2` | normal text |
+| `DIM_TEXT` | `rgb(200,210,220)` | labels, status-bar text |
+| `FORWARD_COLOR` | `#ff9f1c` (orange) | the **main reading** (rotor heading, forward power, VFO) |
+| `REFLECTED_COLOR` | `#3ad6ff` (cyan) | the **second reading** / target / active border |
+| `GOOD_COLOR` | `#3ddc84` | connected, OK, auto mode |
+| `WARN_COLOR` | `#ffd60a` | caution (SWR 1.5–2, long path) |
+| `BAD_COLOR` | `#ff5d5d` | error, disconnected, TX |
+| `REC_COLOR` | `#e63946` | recording, own station |
+| `PANEL_BG` / `PANEL_BORDER` / `PANEL_HOVER` | translucent | panels and pill buttons |
+
+Rules:
+- Never write a colour literal in app code (`"color: #ff5d5d;"`). Use the constant, or
+  add one to `style.py` with a comment saying what it means.
+- Name new colours by **meaning**, not by the app that introduced them.
+- Status-bar colours: `OK_COLOR = GOOD_COLOR.name()`, `ERR_COLOR = BAD_COLOR.name()`.
+
+### Shapes and type
+
+- Panels: translucent, rounded (radius 6), 1 px light border: `paint_panel()`.
+- Read-outs (`ReadoutBox`): small grey UPPER-CASE label, big bold value (`big_font()`,
+  ×1.45). An empty value shows `—`.
+- Buttons are pill buttons (`PillButton`); the active one gets a cyan border; a state
+  tint uses `set_highlight(color)`; small layouts use `set_compact(True)`.
+- Use the desktop's font family; scale from it rather than setting point sizes.
+- Painted widgets give honest `sizeHint()`s so every layout can shrink to fit.
+
+## 5. Window behaviour
+
+### Menus
+
+Labels, accelerators and order are fixed. Domain menus go between Main and View.
+
+```
+Main                    [Domain, e.g. Radio]      View                         Help
+  Setup…      Ctrl+,      ...                        Full          Ctrl+Shift+1   User guide        F1
+  Reconnect   Ctrl+Shift+R                           <layout 2>    Ctrl+Shift+2   <library> documentation (web)
+  [app items]                                        <layout n>    Ctrl+Shift+n   ───
+  ───                                                ───                          About MP Noun Noun
+  Quit        Ctrl+Q                                 [app modes]   Ctrl+1…n
+                                                     ───
+                                                     Always on top
+                                                     ───
+                                                     Theme ▸ System / Light / Dark
+```
+
+- Quit uses `QKeySequence.StandardKey.Quit` (Ctrl+Q). Never "Exit".
+- The theme submenu is `T&heme`, items in the order **System, Light, Dark**
+  (`theme.THEMES`). The setting is `theme`.
+- Right-clicking the canvas gives a context menu: any app-specific quick action, then
+  the layouts, Always on top, Setup….
+
+### Reserved shortcuts
+
+Use these for the same thing in every app, and nothing else:
+
+| Key | Meaning |
+|---|---|
+| Ctrl+, | Setup… |
+| Ctrl+Q | Quit |
+| Ctrl+Shift+R | Reconnect |
+| Ctrl+Shift+1…9 | layouts |
+| Ctrl+1…9 | the app's main display modes / views |
+| Ctrl+R | start/stop recording or logging |
+| Esc | stop the hardware (rotor stop, TX off…) |
+| F1 | User guide |
+| Ctrl+= / Ctrl+- / Ctrl+0 | zoom in / out / reset, where there's zoom |
+
+Other keys are free per app; list them in the app's README.
+
+### Layouts and geometry
+
+- Every app has at least **Full** and a smaller layout for a corner of the screen.
+- Each layout remembers its own size. The window geometry is saved as base64
+  `saveGeometry()` in `window_geometry` on close and restored at start-up.
+- Always on top is a setting (`always_on_top`) and survives restarts.
+
+### Status bar
+
+`BG_COLOR` background, `DIM_TEXT` text, no item borders. A stretching message label on
+the left; permanent labels on the right, ending with the **connection label**: green
+`OK_COLOR` when connected, red `ERR_COLOR` when not, with the address in the tooltip.
+
+### Setup dialog
+
+- Title `Setup`; `QGroupBox`es with `QFormLayout`s; OK / Cancel (`QDialogButtonBox`).
+- First group is the connection: "Connect to <thing>". More than three groups → tabs.
+- The Theme combo also appears here (Appearance group), in step with the menu.
+- OK applies and reconnects only if a connection setting changed.
+
+### About box
+
+`QMessageBox.about(self, f"About {APP_NAME}", ...)` with, in order:
+
+```html
+<h3>MP Noun Noun {__version__}</h3>
+<p><i>MP stands for Meat Proxy.</i></p>
+<p>One-sentence description.</p>
+<p>By {__author__}</p>
+<p><a href="{__url__}">{__url__}</a><br>
+Report problems: <a href="{__url__}/issues">GitHub issues</a></p>
+<p>Hamlib: {version}</p>                       <!-- only apps that use Hamlib -->
+<p>License: GNU GPL v3 or later.<br>Data credits...</p>
+```
+
+### Window icon
+
+Prefer the installed theme icon; fall back to the SVG in the source tree so running
+from source still has an icon:
+
+```python
+icon = QIcon.fromTheme("mp-noun-noun")
+if icon.isNull():
+    icon = QIcon(str(ROOT / "data" / "mp-noun-noun.svg"))
+app.setWindowIcon(icon)
+```
+
+### Start-up (`main()`)
+
+```python
+app = QApplication(sys.argv)
+app.setOrganizationName("mp-noun-noun")
+app.setApplicationName("mp-noun-noun")
+app.setApplicationDisplayName(APP_NAME)
+app.setDesktopFileName("mp-noun-noun")
+# icon as above
+settings = Settings.load()
+theme = ThemeManager(app); theme.set_mode(settings.theme)
+w = MainWindow(settings, theme)
+w.restore_session(); w.show(); w.start()
+return app.exec()
+```
+
+Connect automatically at start-up; never block the GUI while connecting.
+
+## 6. Command line
+
+- Every program accepts `--version` (prints `mp-noun-noun X.Y.Z`) and `--help`.
+- Use `argparse` (`prog="mp-noun-noun"`) for anything beyond `--version`.
+- Connection overrides are `--host H` and `--port P` and apply to that run only; they
+  are not saved.
+- A combined package can dispatch from `__main__.py` (`--cli`, `--daemon`), but each
+  tool also gets its own installed binary.
+
+## 7. Code
+
+### Settings
+
+- One `@dataclass Settings` per app, every field with a default and a trailing comment
+  giving its meaning and allowed values (`"full" | "compact"`).
+- `load()` / `save()` use the shared loop (type follows the default; bools accept
+  `1/true/yes`; a bad value keeps the default).
+- Structured values are JSON strings in a `*_json` field (or a named field such as
+  `band_memory`), with a typed accessor method.
+- Session state (geometry, last target, recording) goes after a
+  `# --- session state` comment.
+- Renaming a setting needs a migration in `load()`, never a silent reset.
+- Passwords go in the system keyring (python3-keyring), never in QSettings.
+
+### I/O and threads
+
+- Network clients are **event-driven `QTcpSocket`** on the GUI thread: a command queue,
+  one command in flight, a timeout per command, automatic reconnect with a retry timer.
+  `RotorClient` and `RigClient` are the reference.
+- Hamlib daemons are spoken to in the extended protocol (`+` prefix, replies end with
+  `RPRT n`).
+- Blocking serial I/O goes in a `QThread` worker that sends results back by signal. The
+  worker never touches widgets.
+- A daemon that shares a serial device must cope with "port busy" and say which
+  process holds it (`port_users()`).
+- Never block the GUI thread for more than a few milliseconds. Downloads use
+  `QNetworkAccessManager` or a worker.
+
+### Style
+
+- `from __future__ import annotations`; type hints on public functions and methods.
+- Line length **110**. Imports: stdlib, PyQt6, local; one `from PyQt6.X import (...)`
+  per module.
+- Docstrings and comments in plain English, saying *why* and what the user sees, not
+  restating the code. British spelling in prose ("colour"), Qt's spelling in code.
+- Module docstring at the top of every module saying what it's for.
+- Section breaks in long classes: `# ---- name -----...`.
+- No `print()` in GUI code. Daemons and CLIs use `logging` (`journald` picks up stderr
+  under systemd); the CLI may print its own output.
+- Constants in `UPPER_CASE` at module top, with a comment if the value isn't obvious
+  (especially workarounds for a specific radio or Hamlib version).
+- Radio- or device-specific workarounds are keyed by Hamlib model number and noted
+  in the README's "Radio-specific features" section.
+
+## 8. Tests
+
+- `unittest`, run by `make test` (`QT_QPA_PLATFORM=offscreen`).
+- `tests/__init__.py` must, before anything imports QSettings:
+  ```python
+  os.environ.setdefault("QT_QPA_PLATFORM", "offscreen")
+  os.environ["XDG_CONFIG_HOME"] = tempfile.mkdtemp(prefix="mp-noun-noun-test-")
+  ```
+  and create the one `QApplication`. Tests must never read or write the user's real
+  settings.
+- Protocol parsing gets pure tests with captured real replies (`tests/data/`).
+- Hardware is faked rather than mocked method by method: a pretend device on a
+  pseudo-terminal (`tests/fake_meter.py`) or a local TCP server speaking the daemon's protocol.
+- Every layout gets a test that it builds and shows the right parts.
+- A bug fix comes with the test that would have caught it.
+
+## 9. Shared code (vendored)
+
+These files are the same in every app. `mp-common` holds the canonical copy; apps carry
+a copy with this header and don't edit it in place:
+
+```python
+# Vendored from mp-common <version>: edit it there, then run `make sync-common`.
+```
+
+| File | Contents |
+|---|---|
+| `theme.py` | `ThemeManager`, `dark_palette()`, portal / GNOME / Qt scheme detection, X11 title bar |
+| `style.py` | palette, `swr_color`, `paint_panel`, `big_font`, `ReadoutBox`, `PillButton`, `Hud` |
+| `serialports.py` | serial-port listing |
+| `settings_base.py` | the dataclass `load()` / `save()` loop |
+| `hamlib_client.py` | the `QTcpSocket` queue / RPRT / reconnect base class |
+
+When an app needs a new feature in a shared file (a new `PillButton` mode, say), add it
+to mp-common so every app gets it, rather than forking the copy.
+
+## 10. Packaging and release
+
+- One `Makefile` install recipe used by both `debian/rules` and the RPM spec.
+  Targets: `install uninstall test run dist deb rpm clean`. All build output lands
+  in `./dist/`.
+- `.gitignore` covers `__pycache__/`, `*.pyc`, `dist/` and every debhelper output
+  (`debian/<name>/`, `debian/.debhelper/`, `debian/*.debhelper`, `debian/*.debhelper.log`,
+  `debian/*.substvars`, `debian/files`, `debian/debhelper-build-stamp`).
+- The version lives in **five places**, and CI fails if they disagree:
+  1. `noun_noun/__init__.py` `__version__`
+  2. `mp-noun-noun.spec` `Version:` and a new `%changelog` entry
+  3. `debian/changelog` (new top entry)
+  4. `data/mp-noun-noun.metainfo.xml` (new `<release>` first)
+  5. `data/mp-noun-noun.1` `.TH` line (and any other man pages)
+- Maintainer line: `Steve Meuse (N1JFU) <stevemeuse@users.noreply.github.com>`.
+- Changelog bullets are written for users: what changed and where to find it
+  ("New theme option (View > Theme, or Setup): ..."). The same text goes in all three
+  changelogs. The release notes are generated from the newest spec `%changelog` entry.
+- Release: bump all five, `make test`, commit `MP Noun Noun X.Y.Z: <summary>`, tag
+  `vX.Y.Z`, push the commit and the tag. CI builds and checks both packages and
+  publishes the GitHub Release.
+- Versions: `0.0.x` while experimental, `0.x` once used for real, `1.x` when it's
+  feature-complete for its original purpose. A new user-visible feature bumps minor
+  (or patch below 1.0); fixes bump patch.
+
+### Commits
+
+- Release commits: `MP Noun Noun X.Y.Z: <summary>`.
+- Other commits: `<Area>: <summary>` (`Packaging: ...`, `README: ...`, `Theme: ...`).
+
+## 11. Documentation
+
+README sections, in this order (leave out ones that don't apply):
+
+1. `# MP Noun Noun`: one paragraph on what it does, then the line
+   *Part of the MP series: [MP Rotor Control](...), [MP Power Meter](...),
+   [MP Rig Display](...).*, then screenshots
+2. `## Features`
+3. `## Install` (packages from GitHub Releases, then `### From source`)
+4. `## Using it` (layouts, keys, menus)
+5. App-specific sections (protocol, radio-specific features, data sources)
+6. `## Building`
+7. `## Test`
+8. `## To do`
+9. `## Problems` (link to issues)
+10. `## License`
+
+- `docs/USER_GUIDE.md` is the in-app help (Help ▸ User guide, F1), installed under
+  `share/<name>/docs/`.
+- GitHub: description in the same style as the README's first line; topics include
+  `amateur-radio`, `ham-radio`, `linux`, `pyqt6` and `mp-series`; wiki off.
+- Screenshots in `images/`, taken with the Dark theme, one per layout.
