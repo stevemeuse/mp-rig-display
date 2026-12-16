@@ -1,3 +1,4 @@
+<!-- Vendored from mp-common 0.1.0 (sha256 3a734bf3b9d8ee8d): edit it there, then run `make sync-common`. -->
 # MP series style guide
 
 The house style for the MP ("Meat Proxy") amateur-radio programs by Steve Meuse, N1JFU:
@@ -5,7 +6,7 @@ MP Rotor Control, MP Power Meter, MP Rig Display and whatever comes next. Each p
 is its own repo and release, but they should look, behave, build and read as one family.
 
 **Canonical copy:** `mp-common/MP-STYLE.md`. Each app repo carries a copy at
-`docs/MP-STYLE.md`; edit the canonical one and copy it out, never the other way round.
+`docs/MP-STYLE.md`, refreshed by `make sync-common`; edit the canonical one, never the copy.
 
 Where an existing app doesn't match this guide yet, its `CLAUDE.md` lists the gap under
 "Known gaps". When you touch that area, move it toward this guide; never copy an old
@@ -54,10 +55,11 @@ mp-noun-noun/
     __init__.py         __version__, __author__, __url__, DEFAULT_*_PORT constants
     __main__.py         --version / --help, then app.main()
     app.py              MainWindow and main()
-    settings.py         Settings dataclass (QSettings)
+    settings.py         Settings dataclass (QSettings, via settings_base.py)
     setup_dialog.py     the Setup… dialog
     theme.py            System / Light / Dark (vendored, see §9)
     style.py            palette and panel widgets (vendored, see §9)
+    settings_base.py    settings load / save (vendored, see §9)
     widgets.py          app-specific painted widgets
     <device>.py         protocol / client code, no widgets
   tests/
@@ -244,8 +246,9 @@ Connect automatically at start-up; never block the GUI while connecting.
 
 - One `@dataclass Settings` per app, every field with a default and a trailing comment
   giving its meaning and allowed values (`"full" | "compact"`).
-- `load()` / `save()` use the shared loop (type follows the default; bools accept
-  `1/true/yes`; a bad value keeps the default).
+- The class subclasses `SettingsBase` and sets `APP = "mp-noun-noun"` (no annotation, so
+  it isn't a field); `load()` / `save()` come from there (type follows the default; bools
+  accept `1/true/yes`; a bad value keeps the default).
 - Structured values are JSON strings in a `*_json` field (or a named field such as
   `band_memory`), with a typed accessor method.
 - Session state (geometry, last target, recording) goes after a
@@ -301,29 +304,34 @@ Connect automatically at start-up; never block the GUI while connecting.
 
 ## 9. Shared code (vendored)
 
-These files are the same in every app. `mp-common` holds the canonical copy; apps carry
-a copy with this header and don't edit it in place:
+These files are the same in every app that uses them. `mp-common` (checked out next to
+the apps) holds the canonical copy; `make sync-common` copies them in, each with a header:
 
 ```python
-# Vendored from mp-common <version>: edit it there, then run `make sync-common`.
+# Vendored from mp-common 0.1.0 (sha256 1a2b3c4d5e6f7a8b): edit it there, then run `make sync-common`.
 ```
 
 | File | Contents |
 |---|---|
-| `theme.py` | `ThemeManager`, `dark_palette()`, portal / GNOME / Qt scheme detection, X11 title bar |
+| `theme.py` | `ThemeManager`, `THEMES`, `dark_palette()`, portal / GNOME / Qt scheme detection, X11 title bar |
 | `style.py` | palette, `swr_color`, `paint_panel`, `big_font`, `ReadoutBox`, `PillButton`, `Hud` |
 | `serialports.py` | serial-port listing |
-| `settings_base.py` | the dataclass `load()` / `save()` loop |
-| `hamlib_client.py` | the `QTcpSocket` queue / RPRT / reconnect base class |
+| `settings_base.py` | `SettingsBase`: the dataclass `load()` / `save()` loop (`APP = "mp-noun-noun"`) |
+| `hamlib_client.py` | *planned:* the `QTcpSocket` queue / RPRT / reconnect base class |
 
-When an app needs a new feature in a shared file (a new `PillButton` mode, say), add it
-to mp-common so every app gets it, rather than forking the copy.
+- Never edit a vendored copy. `tests/test_vendored.py` (itself vendored) checks each
+  header's hash, so an edit in place fails `make test` and CI.
+- When an app needs a new feature in a shared file (a new `PillButton` mode, say), add it
+  to mp-common with a test, bump mp-common's `VERSION`, then `make sync-common` in every
+  app that uses the file.
+- `make check-common` lists copies that are behind mp-common.
+- App-specific widgets go in the app's `widgets.py`, not in `style.py`.
 
 ## 10. Packaging and release
 
 - One `Makefile` install recipe used by both `debian/rules` and the RPM spec.
-  Targets: `install uninstall test run dist deb rpm clean`. All build output lands
-  in `./dist/`.
+  Targets: `install uninstall test run dist deb rpm clean sync-common check-common`.
+  All build output lands in `./dist/`.
 - `.gitignore` covers `__pycache__/`, `*.pyc`, `dist/` and every debhelper output
   (`debian/<name>/`, `debian/.debhelper/`, `debian/*.debhelper`, `debian/*.debhelper.log`,
   `debian/*.substvars`, `debian/files`, `debian/debhelper-build-stamp`).

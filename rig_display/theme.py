@@ -1,8 +1,9 @@
+# Vendored from mp-common 0.1.0 (sha256 83c2ad9dfc306351): edit it there, then run `make sync-common`.
 """Light / dark / follow-the-desktop appearance for the window chrome: the menu
-bar, menus, dialogs and (on X11) the title bar. The radio display itself is
+bar, menus, dialogs and (on X11) the title bar. The app's own canvas is
 always dark.
 
-Dark is the Fusion style with a palette built from the display's own colours.
+Dark is the Fusion style with a palette built from the canvas's own colours.
 Light is the style and palette Qt started with, or plain Fusion if those were
 dark. "System" asks the desktop which it prefers and follows it as it changes.
 """

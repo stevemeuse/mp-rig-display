@@ -24,6 +24,9 @@ packaging and release. This file only adds what is specific to this repo.
 
 ## Specific to this app
 
+- `theme.py`, `style.py`, `settings_base.py`, `docs/MP-STYLE.md` and
+  `tests/test_vendored.py` are vendored from `../mp-common`: never edit them here. Change
+  mp-common, then `make sync-common` (`make check-common` shows whether a sync is due).
 - Only poll what the backend says it can read; never hammer a shared rigctld (another
   program, such as a logger, may be using the same radio).
 - Radio-specific workarounds are keyed by Hamlib model number (`ATU_TUNE_RAW`, the
@@ -39,6 +42,3 @@ packaging and release. This file only adds what is specific to this repo.
 When working in these areas, move them to the style guide's pattern; don't copy them.
 
 1. **Help menu** has only About: add a User guide (F1) backed by `docs/USER_GUIDE.md`.
-2. **`style.py` has drifted** from mp-power-meter's copy: this one has
-   `PillButton.set_compact`; power-meter's has `set_highlight` and the `Hud` alarm dot.
-   Merge them in mp-common, not here.
