@@ -2,15 +2,15 @@
 
 from __future__ import annotations
 
-import re
 import sys
+from pathlib import Path
 
 from PyQt6.QtCore import QByteArray, QSettings, QSize, Qt, QTimer
 from PyQt6.QtGui import QAction, QActionGroup, QIcon, QKeySequence, QPalette
 from PyQt6.QtWidgets import (QApplication, QGridLayout, QHBoxLayout, QInputDialog, QLabel,
                              QMainWindow, QMenu, QMessageBox, QVBoxLayout, QWidget)
 
-from . import __version__
+from . import __author__, __url__, __version__
 from .hamlib import AGC_NAMES, PERCENT_LEVELS, RigCaps, RigClient, RigState, format_freq
 from .settings import Settings
 from .setup_dialog import SetupDialog
@@ -20,6 +20,7 @@ from .theme import THEMES, ThemeManager
 from .widgets import FrequencyDisplay, LevelBox, SMeter
 
 APP_NAME = "MP Rig Display"
+ROOT = Path(__file__).resolve().parent.parent
 
 # Hamlib mode -> button text
 MODE_LABELS = {"LSB": "LSB", "USB": "USB", "CW": "CW", "CWR": "CW-R", "AM": "AM", "FM": "FM",
@@ -699,12 +700,16 @@ class MainWindow(QMainWindow):
             self.theme.set_mode(key)
 
     def about(self) -> None:
-        QMessageBox.about(self, f"About {APP_NAME}",
-                          f"<b>{APP_NAME}</b> {__version__}<br>"
-                          "Shows and controls a radio through Hamlib's rigctld.<br><br>"
-                          "Steve Meuse, N1JFU<br>Licensed under the GNU GPL v3.<br><br>"
-                          '<a href="https://github.com/stevemeuse/mp-rig-display">'
-                          "github.com/stevemeuse/mp-rig-display</a> (report problems as issues)")
+        # No Hamlib version line: rigctld doesn't report one, and it may be on another machine.
+        QMessageBox.about(
+            self, f"About {APP_NAME}",
+            f"<h3>{APP_NAME} {__version__}</h3>"
+            "<p><i>MP stands for Meat Proxy.</i></p>"
+            "<p>Shows and controls a radio through Hamlib's rigctld.</p>"
+            f"<p>By {__author__}</p>"
+            f'<p><a href="{__url__}">{__url__}</a><br>'
+            f'Report problems: <a href="{__url__}/issues">GitHub issues</a></p>'
+            "<p>License: GNU GPL v3 or later.</p>")
 
     def closeEvent(self, e) -> None:
         self.rig.stop()
@@ -717,23 +722,23 @@ class MainWindow(QMainWindow):
         super().closeEvent(e)
 
 
-def main() -> int:
+def main(host: str | None = None, port: int | None = None) -> int:
+    """host / port (from --host / --port) override the saved connection for this run only."""
     app = QApplication(sys.argv)
+    app.setOrganizationName("mp-rig-display")
     app.setApplicationName("mp-rig-display")
     app.setApplicationDisplayName(APP_NAME)
     app.setDesktopFileName("mp-rig-display")
-    app.setWindowIcon(QIcon.fromTheme("mp-rig-display"))
+    icon = QIcon.fromTheme("mp-rig-display")
+    if icon.isNull():                    # running from the source tree, not installed
+        icon = QIcon(str(ROOT / "data" / "mp-rig-display.svg"))
+    app.setWindowIcon(icon)
     settings = Settings.load()
     saved = (settings.host, settings.port)
-    args = sys.argv[1:]
-    # --host H --port P override the saved connection for this run
-    for flag in ("--host", "--port"):
-        if flag in args and args.index(flag) + 1 < len(args):
-            v = args[args.index(flag) + 1]
-            if flag == "--host":
-                settings.host = v
-            elif re.fullmatch(r"\d+", v):
-                settings.port = int(v)
+    if host:
+        settings.host = host
+    if port:
+        settings.port = port
     theme = ThemeManager(app)
     theme.set_mode(settings.theme)
     w = MainWindow(settings, theme)

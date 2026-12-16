@@ -30,20 +30,15 @@ packaging and release. This file only adds what is specific to this repo.
   K3 level margin) and documented in the README's "Radio-specific features" section.
   Adding a radio means adding to that section too.
 - `libhamlib-utils` is only a Recommends: rigctld may run on another machine.
+- The About box has no Hamlib version line, on purpose: rigctld doesn't report one, and it
+  may be running on another machine.
 - App-specific keys: Ctrl+F enter frequency, plus the tune up/down keys in the Radio menu.
 
 ## Known gaps (older than the style guide)
 
 When working in these areas, move them to the style guide's pattern; don't copy them.
 
-1. **About box** lacks the "Meat Proxy" line and the Hamlib version (the backend name /
-   version from rigctld, when known). `__init__.py` needs `__author__` and `__url__`.
-2. **Help menu** has only About: add a User guide (F1) backed by `docs/USER_GUIDE.md`.
-3. **Window icon** uses only `QIcon.fromTheme()`; add the source-tree SVG fallback.
-4. **Command line:** `--host` / `--port` are parsed by hand in `main()`; move to
-   `argparse` and add `--help`.
-5. **Git:** `debian/mp-rig-display.postinst.debhelper` and `.prerm.debhelper` are build
-   output but committed; remove them from git and add `debian/*.debhelper` to `.gitignore`.
-6. **`style.py` has drifted** from mp-power-meter's copy: this one has
+1. **Help menu** has only About: add a User guide (F1) backed by `docs/USER_GUIDE.md`.
+2. **`style.py` has drifted** from mp-power-meter's copy: this one has
    `PillButton.set_compact`; power-meter's has `set_highlight` and the `Hud` alarm dot.
    Merge them in mp-common, not here.
