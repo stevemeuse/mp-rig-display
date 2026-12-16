@@ -1,4 +1,4 @@
-<!-- Vendored from mp-common 0.1.0 (sha256 3a734bf3b9d8ee8d): edit it there, then run `make sync-common`. -->
+<!-- Vendored from mp-common 0.1.1 (sha256 a8ee0586d098b922): edit it there, then run `make sync-common`. -->
 # MP series style guide
 
 The house style for the MP ("Meat Proxy") amateur-radio programs by Steve Meuse, N1JFU:
@@ -335,6 +335,9 @@ the apps) holds the canonical copy; `make sync-common` copies them in, each with
 - `.gitignore` covers `__pycache__/`, `*.pyc`, `dist/` and every debhelper output
   (`debian/<name>/`, `debian/.debhelper/`, `debian/*.debhelper`, `debian/*.debhelper.log`,
   `debian/*.substvars`, `debian/files`, `debian/debhelper-build-stamp`).
+- CI (`.github/workflows/build.yml`) builds and installs both packages. The Fedora job runs
+  in `quay.io/fedora/fedora:latest`, not Docker Hub's `fedora:latest`: Docker Hub refuses
+  GitHub's shared runners when they hit its pull limit, and the job then fails before it starts.
 - The version lives in **five places**, and CI fails if they disagree:
   1. `noun_noun/__init__.py` `__version__`
   2. `mp-noun-noun.spec` `Version:` and a new `%changelog` entry

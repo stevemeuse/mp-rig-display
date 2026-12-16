@@ -73,7 +73,8 @@ jobs:
     name: Fedora package
     needs: versions
     runs-on: ubuntu-24.04
-    container: fedora:latest
+    # Fedora's own registry: Docker Hub refuses shared runners at its pull limit
+    container: quay.io/fedora/fedora:latest
     steps:
       - name: Install build tools
         run: dnf install -y rpm-build rpmlint make python3 tar gzip findutils
