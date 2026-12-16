@@ -37,17 +37,30 @@ uninstall:
 test:
 	QT_QPA_PLATFORM=offscreen $(PYTHON) -m unittest discover -s tests -t . -v
 
-# Source tarball (also usable directly with: rpmbuild -tb mp-rig-display-X.Y.Z.tar.gz)
-dist: clean
-	tar czf ../$(NAME)-$(VERSION).tar.gz --transform 's,^,$(NAME)-$(VERSION)/,' $(DISTFILES)
-	@echo "Wrote ../$(NAME)-$(VERSION).tar.gz"
+# Everything built here (tarball, .deb, .rpm) lands in ./dist, never in the parent directory.
+DISTDIR  := $(CURDIR)/dist
+DEBVER   := $(shell dpkg-parsechangelog -S Version 2>/dev/null || echo $(VERSION))
 
+# Source tarball (also usable directly with: rpmbuild -tb dist/mp-rig-display-X.Y.Z.tar.gz)
+dist: clean
+	mkdir -p $(DISTDIR)
+	tar czf $(DISTDIR)/$(NAME)-$(VERSION).tar.gz --transform 's,^,$(NAME)-$(VERSION)/,' $(DISTFILES)
+	@echo "Wrote dist/$(NAME)-$(VERSION).tar.gz"
+
+# dpkg-buildpackage always writes to the parent directory; move this build's output into dist/.
 deb:
 	dpkg-buildpackage -us -uc -b
-	@echo "Package written to the parent directory (../$(NAME)_$(VERSION)_all.deb)"
+	mkdir -p $(DISTDIR)
+	mv ../$(NAME)_$(DEBVER)_*.deb ../$(NAME)_$(DEBVER)_*.buildinfo ../$(NAME)_$(DEBVER)_*.changes $(DISTDIR)/
+	@echo "Package written to dist/"
 
+# rpmbuild's work tree goes in dist/rpmbuild (not ~/rpmbuild); the .rpm itself lands in dist/.
 rpm: dist
-	rpmbuild $(RPMBUILD_FLAGS) -tb ../$(NAME)-$(VERSION).tar.gz
+	rpmbuild $(RPMBUILD_FLAGS) --define "_topdir $(DISTDIR)/rpmbuild" --define "_rpmdir $(DISTDIR)" \
+	         --define "_rpmfilename %%{NAME}-%%{VERSION}-%%{RELEASE}.%%{ARCH}.rpm" \
+	         -tb $(DISTDIR)/$(NAME)-$(VERSION).tar.gz
+	rm -rf $(DISTDIR)/rpmbuild
+	@echo "Package written to dist/"
 
 clean:
 	find . -name __pycache__ -type d -prune -exec rm -rf {} +

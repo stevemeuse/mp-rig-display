@@ -31,7 +31,7 @@ on the network, for example:
     sudo apt install python3-pyqt6               # Fedora: sudo dnf install python3-pyqt6
     ./mp-rig-display                             # or: make run
 
-Build the packages yourself with `make deb` or `make rpm`.
+Build the packages yourself with `make deb` or `make rpm`; they are written to `dist/`.
 
 ## Run
 

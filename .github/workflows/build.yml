@@ -81,7 +81,7 @@ jobs:
       - name: Build
         run: make rpm
       - name: Collect
-        run: mkdir out && cp ~/rpmbuild/RPMS/noarch/*.rpm out/
+        run: mkdir out && cp dist/*.rpm out/
       - name: rpmlint
         run: rpmlint out/*.rpm || true
       - name: Install the package and run it
