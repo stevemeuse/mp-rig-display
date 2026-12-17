@@ -10,6 +10,8 @@ packaging and release. This file only adds what is specific to this repo.
 - Try without a radio: `rigctld -m 1` (Hamlib's dummy rig) and connect to localhost:4532
 - Tests: `make test`
 - Packages: `make deb`, `make rpm` (output in `dist/`)
+- README images: `make screenshots` (`tools/screenshots.py`: Dark theme, offscreen, fake or
+  dummy hardware; re-run after a visible UI change)
 
 ## Layout
 
