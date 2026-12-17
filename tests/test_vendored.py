@@ -1,4 +1,4 @@
-# Vendored from mp-common 0.2.0 (sha256 c5dbc15cfde5d5b5): edit it there, then run `make sync-common`.
+# Vendored from mp-common 0.3.0 (sha256 c5dbc15cfde5d5b5): edit it there, then run `make sync-common`.
 """Files vendored from mp-common must not be edited in place.
 
 Each vendored file starts with a header giving the mp-common version it came from and a

@@ -1,4 +1,4 @@
-<!-- Vendored from mp-common 0.2.0 (sha256 286be6afe9e341af): edit it there, then run `make sync-common`. -->
+<!-- Vendored from mp-common 0.3.0 (sha256 cf1296ab5864f9d9): edit it there, then run `make sync-common`. -->
 # MP series style guide
 
 The house style for the MP ("Meat Proxy") amateur-radio programs by Steve Meuse, N1JFU:
@@ -263,7 +263,9 @@ Connect automatically at start-up; never block the GUI while connecting.
 - Session state (geometry, last target, recording) goes after a
   `# --- session state` comment.
 - Renaming a setting needs a migration in `load()`, never a silent reset.
-- Passwords go in the system keyring (python3-keyring), never in QSettings.
+- Passwords go in the system keyring (python3-keyring), never in QSettings: one
+  `Credentials("mp-noun-noun")` (vendored `credentials.py`) per app, entries under
+  `<app>/<service>`. Tests set `credentials.keyring = None`.
 
 ### I/O and threads
 
@@ -329,6 +331,7 @@ the apps) holds the canonical copy; `make sync-common` copies them in, each with
 | `settings_base.py` | `SettingsBase`: the dataclass `load()` / `save()` loop (`APP = "mp-noun-noun"`) |
 | `hamlib_client.py` | `HamlibClient`: connect / reconnect, command queue, RPRT framing, timeouts |
 | `helpmenu.py` | `show_user_guide()` and `show_about()` for the Help menu |
+| `credentials.py` | `Credentials`: passwords in the system keyring, or for the session without one |
 
 `ruff.toml` (the lint rules) is vendored the same way, at the top of each repo.
 
@@ -365,12 +368,25 @@ the apps) holds the canonical copy; `make sync-common` copies them in, each with
   changelogs. The release notes are generated from the newest spec `%changelog` entry.
 - `make bump V=X.Y.Z NOTES=notes.txt` (one change a line) writes all five and the three
   changelog entries, using mp-common's `bump.py`.
-- Release: `make bump`, `make test`, commit `MP Noun Noun X.Y.Z: <summary>`, tag
-  `vX.Y.Z`, push the commit and the tag. CI builds and checks both packages and
+- Release: on a branch, `make bump`, `make test`, commit `MP Noun Noun X.Y.Z: <summary>`,
+  open a pull request and merge it once CI passes (see [Branches](#branches)). Then tag the
+  merged commit on `main` `vX.Y.Z` and push the tag. CI builds and checks both packages and
   publishes the GitHub Release.
 - Versions: `0.0.x` while experimental, `0.x` once used for real, `1.x` when it's
   feature-complete for its original purpose. A new user-visible feature bumps minor
   (or patch below 1.0); fixes bump patch.
+
+### Branches
+
+- Work goes on a short-lived branch named for the change (`qrz-default-photo`,
+  `fix-park-heading`), pushed and merged through a **pull request** once CI passes:
+  `build.yml` runs on pull requests, so lint, tests and both packages are checked before
+  anything reaches `main`. Prefer squash or rebase merges, so `main` stays a line of
+  `<Area>: <summary>` commits.
+- Straight to `main` only for changes that can't break a build: typos, README text and
+  screenshots, comments.
+- Never push a tag from a branch: releases are tagged on `main` after the merge.
+- Delete the branch once it's merged.
 
 ### Commits
 
