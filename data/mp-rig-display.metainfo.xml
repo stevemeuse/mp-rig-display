@@ -22,6 +22,16 @@
   <launchable type="desktop-id">mp-rig-display.desktop</launchable>
   <categories><category>HamRadio</category></categories>
   <releases>
+    <release version="0.0.9" date="2026-12-16">
+      <description>
+        <ul>
+          <li>New user guide: Help &gt; User guide (F1).</li>
+          <li>New --host and --port options connect to another rigctld for one run, without changing the saved setting; --help lists them.</li>
+          <li>The About box now gives the author, the project page and where to report problems.</li>
+          <li>The connection to rigctld now uses code shared with MP Rotor Control (no change in behaviour).</li>
+        </ul>
+      </description>
+    </release>
     <release version="0.0.8" date="2026-12-16">
       <description>
         <ul>

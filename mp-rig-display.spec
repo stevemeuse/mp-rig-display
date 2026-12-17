@@ -1,5 +1,5 @@
 Name:           mp-rig-display
-Version:        0.0.8
+Version:        0.0.9
 Release:        1%{?dist}
 Summary:        Show and control a radio through Hamlib's rigctld
 License:        GPL-3.0-or-later
@@ -49,6 +49,12 @@ make install DESTDIR=%{buildroot} PREFIX=%{_prefix} PYTHON=%{__python3}
 %{_mandir}/man1/%{name}.1*
 
 %changelog
+* Wed Dec 16 2026 Steve Meuse (N1JFU) <stevemeuse@users.noreply.github.com> - 0.0.9-1
+- New user guide: Help > User guide (F1).
+- New --host and --port options connect to another rigctld for one run, without changing the saved setting; --help lists them.
+- The About box now gives the author, the project page and where to report problems.
+- The connection to rigctld now uses code shared with MP Rotor Control (no change in behaviour).
+
 * Wed Dec 16 2026 Steve Meuse (N1JFU) <stevemeuse@users.noreply.github.com> - 0.0.8-1
 - New theme option (View > Theme or Setup): System, Light or Dark menus, dialogs and title bar.
 * Tue Dec 15 2026 Steve Meuse (N1JFU) <stevemeuse@users.noreply.github.com> - 0.0.7-1
