@@ -1,3 +1,10 @@
+mp-rig-display (0.0.12) unstable; urgency=medium
+
+  * Windows and macOS: fixed a crash that could happen when the theme
+    changed or a window closed.
+
+ -- Steve Meuse (N1JFU) <stevemeuse@users.noreply.github.com>  Fri, 18 Dec 2026 17:31:05 -0500
+
 mp-rig-display (0.0.11) unstable; urgency=medium
 
   * New trial downloads for Windows (zip) and Apple Silicon Macs (.dmg); the
