@@ -1,4 +1,4 @@
-<!-- Vendored from mp-common 0.3.4 (sha256 a0b9830ee6c15471): edit it there, then run `make sync-common`. -->
+<!-- Vendored from mp-common 0.3.5 (sha256 1a9055eff9ade1c2): edit it there, then run `make sync-common`. -->
 # MP series style guide
 
 The house style for the MP ("Meat Proxy") amateur-radio programs by Steve Meuse, N1JFU:
@@ -425,6 +425,31 @@ PyInstaller. Linux stays the platform the apps are made for; these are trials.
   screenshots, comments.
 - Never push a tag from a branch: releases are tagged on `main` after the merge.
 - Delete the branch once it's merged.
+- Every repo has two GitHub rulesets (*Settings ▸ Rules ▸ Rulesets*), active, with no
+  bypass list:
+  - **Protect main**: target the default branch; rules *Restrict deletions* and *Block
+    force pushes*. Ordinary pushes and merges still work.
+  - **Lock release tags**: target `refs/tags/v*`; rules *Restrict deletions*, *Restrict
+    updates* and *Block force pushes*. New tags can be pushed and releases edited, but a
+    published tag can't be moved. If one really must move, turn the ruleset off, fix
+    the tag, and turn it back on.
+
+  Pull requests and status checks are not required: the typo exception above needs
+  direct pushes, and a required Windows or macOS check would block merges whenever
+  GitHub has no Mac free. For a new repo:
+
+  ```sh
+  gh api -X POST repos/OWNER/REPO/rulesets --input - <<'EOF'
+  {"name": "Protect main", "target": "branch", "enforcement": "active",
+   "conditions": {"ref_name": {"include": ["~DEFAULT_BRANCH"], "exclude": []}},
+   "rules": [{"type": "deletion"}, {"type": "non_fast_forward"}]}
+  EOF
+  gh api -X POST repos/OWNER/REPO/rulesets --input - <<'EOF'
+  {"name": "Lock release tags", "target": "tag", "enforcement": "active",
+   "conditions": {"ref_name": {"include": ["refs/tags/v*"], "exclude": []}},
+   "rules": [{"type": "deletion"}, {"type": "update"}, {"type": "non_fast_forward"}]}
+  EOF
+  ```
 
 ### Commits
 

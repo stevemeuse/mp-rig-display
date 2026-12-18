@@ -1,4 +1,4 @@
-# Vendored from mp-common 0.3.4 (sha256 5a84aa4e0b94d107): edit it there, then run `make sync-common`.
+# Vendored from mp-common 0.3.5 (sha256 5a84aa4e0b94d107): edit it there, then run `make sync-common`.
 """Light / dark / follow-the-desktop appearance for the window chrome: the menu
 bar, menus, dialogs and (on X11) the title bar. The app's own canvas is
 always dark.
