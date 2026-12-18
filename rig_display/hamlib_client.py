@@ -1,4 +1,4 @@
-# Vendored from mp-common 0.3.0 (sha256 9ef311aec30bc3b3): edit it there, then run `make sync-common`.
+# Vendored from mp-common 0.3.1 (sha256 9ef311aec30bc3b3): edit it there, then run `make sync-common`.
 """The part of a Hamlib daemon client (rigctld, rotctld, ampctld) that every MP program
 needs: connecting and reconnecting, a command queue with one command in flight, and
 reply framing.
