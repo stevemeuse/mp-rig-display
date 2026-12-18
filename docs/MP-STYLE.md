@@ -1,4 +1,4 @@
-<!-- Vendored from mp-common 0.3.5 (sha256 1a9055eff9ade1c2): edit it there, then run `make sync-common`. -->
+<!-- Vendored from mp-common 0.3.6 (sha256 1a9055eff9ade1c2): edit it there, then run `make sync-common`. -->
 # MP series style guide
 
 The house style for the MP ("Meat Proxy") amateur-radio programs by Steve Meuse, N1JFU:
