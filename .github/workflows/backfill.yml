@@ -1,0 +1,85 @@
+# Nightly: if the latest release has no Windows zip or no macOS .dmg (the build failed, or
+# GitHub had no Mac free), build the missing one from the release's tag, attach it, and
+# rewrite the notes. Gives up on a release after 14 days, and skips releases from before
+# the bundles existed. Also runs from the Actions tab (Run workflow).
+name: Backfill Windows and macOS
+
+on:
+  schedule:
+    - cron: "0 8 * * *"   # 08:00 UTC: 3-4 AM in the US east
+  workflow_dispatch:
+
+concurrency: backfill
+
+jobs:
+  check:
+    name: What the latest release is missing
+    runs-on: ubuntu-24.04
+    outputs:
+      tag: ${{ steps.check.outputs.tag }}
+      windows: ${{ steps.check.outputs.windows }}
+      macos: ${{ steps.check.outputs.macos }}
+    steps:
+      - id: check
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+        run: |
+          echo "windows=false" >> "$GITHUB_OUTPUT"; echo "macos=false" >> "$GITHUB_OUTPUT"
+          if ! rel=$(gh release view --json tagName,publishedAt,assets 2>/dev/null); then
+            echo "No release yet"; exit 0
+          fi
+          tag=$(jq -r .tagName <<<"$rel")
+          age=$(( ($(date +%s) - $(date -d "$(jq -r .publishedAt <<<"$rel")" +%s)) / 86400 ))
+          names=$(jq -r '.assets[].name' <<<"$rel")
+          win=true; mac=true
+          grep -q -- '-windows\.zip$' <<<"$names" && win=false
+          grep -q -- '-macos-arm64\.dmg$' <<<"$names" && mac=false
+          echo "$tag, $age days old: missing Windows $win, macOS $mac"
+          if [ "$win" = false ] && [ "$mac" = false ]; then exit 0; fi
+          if [ "$age" -gt 14 ]; then echo "::notice::$tag is over 14 days old; not trying any more"; exit 0; fi
+          if ! gh api "repos/$GH_REPO/contents/packaging/bundle/mp-rig-display.py?ref=$tag" > /dev/null 2>&1; then
+            echo "::notice::$tag is from before the Windows and macOS bundles"; exit 0
+          fi
+          { echo "tag=$tag"; echo "windows=$win"; echo "macos=$mac"; } >> "$GITHUB_OUTPUT"
+
+  bundles:
+    needs: check
+    if: needs.check.outputs.windows == 'true' || needs.check.outputs.macos == 'true'
+    uses: ./.github/workflows/bundles.yml
+    with:
+      ref: ${{ needs.check.outputs.tag }}
+      windows: ${{ needs.check.outputs.windows == 'true' }}
+      macos: ${{ needs.check.outputs.macos == 'true' }}
+
+  attach:
+    name: Attach to the release
+    needs: [check, bundles]
+    if: always() && needs.bundles.result != 'skipped'
+    runs-on: ubuntu-24.04
+    permissions:
+      contents: write
+    env:
+      GH_TOKEN: ${{ github.token }}
+      GH_REPO: ${{ github.repository }}
+      TAG: ${{ needs.check.outputs.tag }}
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/download-artifact@v8
+        with:
+          path: out
+          merge-multiple: true
+      - name: Attach what built, and rewrite the notes
+        run: |
+          shopt -s nullglob
+          files=(out/*-windows.zip out/*-macos-arm64.dmg)
+          if [ ${#files[@]} -eq 0 ]; then echo "Nothing built; trying again tomorrow"; exit 0; fi
+          gh release upload "$TAG" "${files[@]}"
+          names=$(gh release view "$TAG" --json assets --jq '.assets[].name')
+          win=false; mac=false
+          grep -q -- '-windows\.zip$' <<<"$names" && win=true
+          grep -q -- '-macos-arm64\.dmg$' <<<"$names" && mac=true
+          gh api -H "Accept: application/vnd.github.raw" "repos/$GH_REPO/contents/mp-rig-display.spec?ref=$TAG" > tag.spec
+          bash .github/release-notes.sh tag.spec "$win" "$mac" > notes.md
+          cat notes.md
+          gh release edit "$TAG" --notes-file notes.md

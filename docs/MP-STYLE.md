@@ -1,4 +1,4 @@
-<!-- Vendored from mp-common 0.3.2 (sha256 0277d647df0d96e7): edit it there, then run `make sync-common`. -->
+<!-- Vendored from mp-common 0.3.3 (sha256 a0b9830ee6c15471): edit it there, then run `make sync-common`. -->
 # MP series style guide
 
 The house style for the MP ("Meat Proxy") amateur-radio programs by Steve Meuse, N1JFU:
@@ -388,23 +388,31 @@ PyInstaller. Linux stays the platform the apps are made for; these are trials.
 
 - `packaging/bundle/`: `mp-noun-noun.py` (the entry point, `import noun_noun.__main__`),
   `make_icon.py` (the SVG icon to `.ico` or a `.png` for `.icns`) and a README.
-- `build.yml` adds `windows-tests` and `windows`, `macos-tests` and `macos` (on
-  `macos-latest`, Apple Silicon). The bundle jobs pip-install PyQt6 and PyInstaller, check
-  that Qt's platform and SVG plugins and the app's own files are inside, start the app and
-  wait for its window (on Windows, a title that starts with the app name, once), upload a
-  screenshot, and build `mp-noun-noun-X.Y.Z-windows.zip` /
-  `mp-noun-noun-X.Y.Z-macos-arm64.dmg`. The `.app` is ad-hoc signed (Apple Silicon runs
-  nothing unsigned) but has no Developer ID and isn't notarized.
-- **Optional for releases:** the release job waits for all of them but needs only the
-  version check, `deb` and `rpm`. The zip and `.dmg` are each attached only if their tests
-  and bundle both passed; otherwise the notes say there's no such build yet. GitHub's
-  Apple Silicon runners are sometimes all busy, and a job nobody picks up is cancelled
-  after 15 minutes: re-run it.
+- `.github/workflows/bundles.yml` (a reusable workflow) has one `windows` and one
+  `macos` job (`macos-latest`, Apple Silicon): each runs the tests (with
+  `-X faulthandler`), then pip-installs PyInstaller, bundles, checks that Qt's platform
+  and SVG plugins and the app's own files are inside, starts the app and waits for its
+  window (on Windows, a title that starts with the app name, once), uploads a screenshot,
+  and last uploads `mp-noun-noun-X.Y.Z-windows.zip` / `mp-noun-noun-X.Y.Z-macos-arm64.dmg`.
+  Tests and bundle share a job so there's one Mac to find, not two, and the file exists
+  only if everything passed. The `.app` is ad-hoc signed (Apple Silicon runs nothing
+  unsigned) but has no Developer ID and isn't notarized.
+- **Optional for releases:** `build.yml` calls `bundles.yml`; the release job waits for it
+  but needs only the version check, `deb` and `rpm`, and attaches the zip and `.dmg` if
+  they were built. GitHub's Apple Silicon runners are sometimes all busy, and a job nobody
+  picks up is cancelled after 15 minutes.
+- **Nightly backfill:** `backfill.yml` runs at 08:00 UTC (and from *Run workflow*). If the
+  latest release lacks the zip or the `.dmg`, it builds it from the release's tag with
+  `bundles.yml`, attaches it and rewrites the notes. It stops trying after 14 days and
+  skips releases older than the bundles.
+- The release notes come from `.github/release-notes.sh SPEC HAS_WINDOWS HAS_MACOS`
+  (the newest `%changelog` bullets, then install steps for each file the release has),
+  used by both.
 - PyInstaller's spec goes in `build/` (`--specpath build`), away from the RPM's
   `mp-noun-noun.spec`. Data files are added with absolute paths for the same reason.
 - The README's install section explains the unsigned starts: SmartScreen's *More info* ▸
   *Run anyway*, and on macOS *Privacy & Security* ▸ *Open Anyway*, again after each update.
-- MP Chat's `build.yml` is the reference.
+- MP Chat's workflows are the reference.
 
 ### Branches
 

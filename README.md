@@ -30,12 +30,13 @@ on the network, for example:
 
 
 **Windows (trial):** the [Releases](https://github.com/stevemeuse/mp-rig-display/releases) page has
-`mp-rig-display-<version>-windows.zip` when the Windows build passed. Unzip it anywhere and run
+`mp-rig-display-<version>-windows.zip` once the Windows
+build has passed. Unzip it anywhere and run
 `mp-rig-display.exe`. It isn't signed, so at the SmartScreen warning choose *More info*, then
 *Run anyway*.
 
 **macOS, Apple Silicon (trial):** the same page has `mp-rig-display-<version>-macos-arm64.dmg`
-when the Mac build passed, for M-series Macs (not Intel). MP Rig Display isn't signed or
+once the Mac build has passed, for M-series Macs (not Intel). MP Rig Display isn't signed or
 notarized by Apple, so macOS blocks the first start, and since macOS 15 Control-click ▸
 Open no longer gets past that:
 
