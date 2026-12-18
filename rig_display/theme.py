@@ -1,4 +1,4 @@
-# Vendored from mp-common 0.3.3 (sha256 83c2ad9dfc306351): edit it there, then run `make sync-common`.
+# Vendored from mp-common 0.3.4 (sha256 5a84aa4e0b94d107): edit it there, then run `make sync-common`.
 """Light / dark / follow-the-desktop appearance for the window chrome: the menu
 bar, menus, dialogs and (on X11) the title bar. The app's own canvas is
 always dark.
@@ -234,8 +234,12 @@ class ThemeManager(QObject):
             self.app.setStyle(QStyleFactory.create(self._orig_style))
             self.app.setPalette(self._orig_palette)
         self.dark = dark
-        for w in self.app.topLevelWidgets():
-            self._title_bar(w)
+        # Title bars are only coloured on X11. Elsewhere don't even list the windows:
+        # wrapping each one for Python can touch a widget Qt is already destroying,
+        # which crashed the theme tests on macOS.
+        if self._x11 is not None:
+            for w in self.app.topLevelWidgets():
+                self._title_bar(w)
         self.changed.emit(dark)
 
     def _title_bar(self, w: QWidget) -> None:
