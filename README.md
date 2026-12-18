@@ -28,6 +28,29 @@ on the network, for example:
 
     rigctld -m 2029 -r /dev/ttyUSB0 -s 38400      # Elecraft K3 (see rigctl -l for model numbers)
 
+
+**Windows (trial):** the [Releases](https://github.com/stevemeuse/mp-rig-display/releases) page has
+`mp-rig-display-<version>-windows.zip` when the Windows build passed. Unzip it anywhere and run
+`mp-rig-display.exe`. It isn't signed, so at the SmartScreen warning choose *More info*, then
+*Run anyway*.
+
+**macOS, Apple Silicon (trial):** the same page has `mp-rig-display-<version>-macos-arm64.dmg`
+when the Mac build passed, for M-series Macs (not Intel). MP Rig Display isn't signed or
+notarized by Apple, so macOS blocks the first start, and since macOS 15 Control-click ▸
+Open no longer gets past that:
+
+1. Open the `.dmg` and drag **MP Rig Display** into **Applications**.
+2. Open MP Rig Display. macOS says it couldn't verify the app is free of malware: click
+   **Done** (not *Move to Trash*).
+3. Open **System Settings ▸ Privacy & Security**, scroll down to **Security**, and click
+   **Open Anyway** beside the line about MP Rig Display. The button is only there for about an
+   hour after the blocked start; if it's missing, try opening MP Rig Display again first.
+4. Confirm with your password or Touch ID, then click **Open**.
+
+After that it opens normally, until the next version: each update needs steps 2–4 again.
+On both, Hamlib's `rigctld` still runs separately: on this computer (Hamlib for Windows,
+or `brew install hamlib` on a Mac) or on another one on the network (Main ▸ Setup).
+
 ### From source
 
     sudo apt install python3-pyqt6               # Fedora: sudo dnf install python3-pyqt6

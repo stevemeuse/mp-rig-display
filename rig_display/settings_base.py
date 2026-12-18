@@ -1,4 +1,4 @@
-# Vendored from mp-common 0.3.1 (sha256 01307c3a3e5626f1): edit it there, then run `make sync-common`.
+# Vendored from mp-common 0.3.2 (sha256 01307c3a3e5626f1): edit it there, then run `make sync-common`.
 """Load and save a settings dataclass with QSettings, in ~/.config/<APP>/<APP>.conf.
 
 An app's settings are a dataclass whose every field has a default:

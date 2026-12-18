@@ -1,4 +1,4 @@
-# Vendored from mp-common 0.3.1 (sha256 eba616b12ed6b522): edit it there, then run `make sync-common`.
+# Vendored from mp-common 0.3.2 (sha256 eba616b12ed6b522): edit it there, then run `make sync-common`.
 """The MP Rotor Control look: a dark canvas with translucent rounded panels,
 small grey upper-case labels and big bold values (orange for the main
 reading, cyan for the second), pill buttons with a cyan border when active."""
