@@ -1,4 +1,4 @@
-# Vendored from mp-common 0.3.0 (sha256 852e83d49ded728b): edit it there, then run `make sync-common`.
+# Vendored from mp-common 0.3.1 (sha256 852e83d49ded728b): edit it there, then run `make sync-common`.
 """The Help menu's two windows, the same in every MP program: the user guide (a
 Markdown file shipped with the app, Help ▸ User guide, F1) and the About box."""
 

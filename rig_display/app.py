@@ -722,13 +722,19 @@ class MainWindow(QMainWindow):
         super().closeEvent(e)
 
 
+def set_identity(app: QApplication) -> None:
+    """Names for QSettings, the desktop file and the window icon. No display name: Qt
+    adds it to the end of every window title that doesn't already end with it, which
+    doubled "{APP_NAME} — <context>" (see MP-STYLE, Naming)."""
+    app.setOrganizationName("mp-rig-display")
+    app.setApplicationName("mp-rig-display")
+    app.setDesktopFileName("mp-rig-display")
+
+
 def main(host: str | None = None, port: int | None = None) -> int:
     """host / port (from --host / --port) override the saved connection for this run only."""
     app = QApplication(sys.argv)
-    app.setOrganizationName("mp-rig-display")
-    app.setApplicationName("mp-rig-display")
-    app.setApplicationDisplayName(APP_NAME)
-    app.setDesktopFileName("mp-rig-display")
+    set_identity(app)
     icon = QIcon.fromTheme("mp-rig-display")
     if icon.isNull():                    # running from the source tree, not installed
         icon = QIcon(str(ROOT / "data" / "mp-rig-display.svg"))
