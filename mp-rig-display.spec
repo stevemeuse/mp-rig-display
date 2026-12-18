@@ -1,5 +1,5 @@
 Name:           mp-rig-display
-Version:        0.0.10
+Version:        0.0.11
 Release:        1%{?dist}
 Summary:        Show and control a radio through Hamlib's rigctld
 License:        GPL-3.0-or-later
@@ -49,6 +49,9 @@ make install DESTDIR=%{buildroot} PREFIX=%{_prefix} PYTHON=%{__python3}
 %{_mandir}/man1/%{name}.1*
 
 %changelog
+* Fri Dec 18 2026 Steve Meuse (N1JFU) <stevemeuse@users.noreply.github.com> - 0.0.11-1
+- New trial downloads for Windows (zip) and Apple Silicon Macs (.dmg); the README explains how to install them. Hamlib's rigctld still runs separately.
+
 * Fri Dec 18 2026 Steve Meuse (N1JFU) <stevemeuse@users.noreply.github.com> - 0.0.10-1
 - The window title no longer repeats the app name (it read "MP Rig Display — radio — MP Rig Display").
 
