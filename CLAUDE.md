@@ -12,8 +12,10 @@ packaging and release. This file only adds what is specific to this repo.
 - Packages: `make deb`, `make rpm` (output in `dist/`). Windows zip and Apple Silicon
   `.dmg`: CI only (PyInstaller, `packaging/bundle/`, unsigned trials). A release needs the
   `.deb` and `.rpm`; the zip and `.dmg` are optional, each attached only if its tests and
-  bundle jobs pass (GitHub's Apple Silicon runners are sometimes all busy, and an
-  unclaimed job is cancelled)
+  bundle checks pass (`.github/workflows/bundles.yml`; GitHub's Apple Silicon runners are
+  sometimes all busy, and an unclaimed job is cancelled). `backfill.yml` builds a missing
+  one for the latest release each night, for 14 days; `.github/release-notes.sh` writes
+  the notes for both
 - README images: `make screenshots` (`tools/screenshots.py`: Dark theme, offscreen, fake or
   dummy hardware; re-run after a visible UI change)
 
