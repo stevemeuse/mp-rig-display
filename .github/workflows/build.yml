@@ -112,7 +112,7 @@ jobs:
       - name: Unit tests
         env:
           QT_QPA_PLATFORM: offscreen
-        run: python -m unittest discover -s tests -t . -v
+        run: python -X faulthandler -m unittest discover -s tests -t . -v
 
   windows:
     name: Windows bundle (PyInstaller)
@@ -195,7 +195,7 @@ jobs:
       - name: Unit tests
         env:
           QT_QPA_PLATFORM: offscreen
-        run: python -m unittest discover -s tests -t . -v
+        run: python -X faulthandler -m unittest discover -s tests -t . -v
 
   macos:
     name: macOS bundle (PyInstaller, Apple Silicon)
