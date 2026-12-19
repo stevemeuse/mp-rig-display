@@ -1,7 +1,8 @@
 import unittest
 
 from rig_display.app import band_of, parse_freq
-from rig_display.hamlib import caps_from_dump_caps, caps_from_dump_state, format_freq, s_units
+from rig_display.hamlib import (caps_from_dump_caps, caps_from_dump_state, display_text, format_freq,
+                                s_units)
 
 K3_STATE = """dump_state:
 1
@@ -75,6 +76,11 @@ class ParseTests(unittest.TestCase):
         bare = caps_from_dump_caps("Model name:\tDummy\nCan set Ant:\tN\n")
         self.assertFalse(bare.can_set_ant)
         self.assertEqual(bare.antennas, [])
+
+    def test_display_text(self):
+        self.assertEqual(display_text("DBPA  34C;"), "PA 34C")
+        self.assertEqual(display_text("DB50.313.00;"), "50.313.00")
+        self.assertEqual(display_text(""), "")
 
     def test_s_units(self):
         self.assertEqual(s_units(-54), "S0")

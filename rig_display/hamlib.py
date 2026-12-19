@@ -45,7 +45,8 @@ SLOW_FUNCS = ("NB", "NR", "ANF", "APF", "VOX", "COMP", "TUNER", "RIT", "XIT", "L
 UNSUPPORTED = {-1, -4, -5, -8, -11}
 # Optional queries: dropped at the first failure, or if one answer takes longer
 # than SLOW_QUERY_S (it would hold up the radio for everyone sharing rigctld).
-OPTIONAL_PREFIXES = ("level:", "func:", "rit", "xit", "info", "max_power", "split_freq", "ant")
+OPTIONAL_PREFIXES = ("level:", "func:", "rit", "xit", "info", "max_power", "split_freq", "ant",
+                     "display_text")
 SLOW_QUERY_S = 2.0
 # Queries known to fail on a radio, by Hamlib model, so that no client asks them
 # even once. Asking costs more than time: on the K3 (Hamlib 4.5.5) reading APF
@@ -61,6 +62,17 @@ KNOWN_REFUSED: dict[int, frozenset[str]] = {
 ATU_TUNE_RAW = {2029: "SWT19;",      # K3
                 2043: "SWT19;",      # K3S
                 2045: "SWT44;"}      # KX3
+# Raw command that reads the text of a second display, shown in the VFO panel. On the
+# K3 / K3S, "DB;" returns whatever VFO B's display shows (its frequency, or what DISP
+# selects there, such as "PA  34C"): K3S/K3/KX3 Programmer's Reference rev. F6, DB.
+DISPLAY_TEXT_RAW = {2029: "DB;",       # K3
+                    2043: "DB;"}       # K3S
+# What that display can be set to show, by "DBnn;" (the same reference, DB SET
+# format 2). K3 modes 08-11 need CONFIG:TECH MD on, so they aren't offered.
+K3_DISPLAY_MODES = ((0, "Normal (VFO B frequency)"), (1, "Time"), (2, "Date"),
+                    (3, "RIT/XIT offset"), (4, "Supply voltage"), (5, "Supply current"),
+                    (6, "PA temperature"), (7, "Front panel temperature"))
+DISPLAY_MODES = {2029: K3_DISPLAY_MODES, 2043: K3_DISPLAY_MODES}
 AGC_NAMES = {0: "Off", 1: "Super fast", 2: "Fast", 3: "Slow", 4: "User", 5: "Medium", 6: "Auto"}
 
 
@@ -188,6 +200,7 @@ class RigState:
     max_power_w: float | None = None     # RFPOWER 1.0 in watts on this band / mode
     info: str = ""
     ant: int | None = None               # antenna port in use (1, 2 …)
+    display_text: str = ""               # the radio's second display (K3: VFO B), as text
     levels: dict[str, float] = field(default_factory=dict)
     funcs: dict[str, bool] = field(default_factory=dict)
 
@@ -195,6 +208,14 @@ class RigState:
 def _value(text: str, key: str) -> str | None:
     m = re.search(rf"^{re.escape(key)}:\s*(.*)$", text, re.M)
     return m.group(1).strip() if m else None
+
+
+def display_text(answer: str) -> str:
+    """The text in a ``DB;`` answer: 'DBPA  34C;' -> 'PA 34C'."""
+    answer = answer.strip()
+    if answer.startswith("DB"):
+        answer = answer[2:]
+    return " ".join(answer.rstrip(";").split())
 
 
 def _bare_value(reply: list[str]) -> str | None:
@@ -392,6 +413,19 @@ class RigClient(HamlibClient):
             self._read_next(kind, line)
         self.pump()
 
+    def display_modes(self) -> tuple[tuple[int, str], ...]:
+        """(number, label) for what the radio's second display can show; () if none."""
+        if "display_text" in self._dropped:
+            return ()
+        return DISPLAY_MODES.get(self.caps.model_number, ())
+
+    def set_display_mode(self, n: int) -> None:
+        """Choose what the second display shows (K3: "DB06;" for PA temperature)."""
+        raw = DISPLAY_TEXT_RAW.get(self.caps.model_number)
+        if raw and any(n == m for m, _ in self.display_modes()):
+            self.send_raw("display_mode", f"DB{n:02d};")
+            self._queue_next("display_text", f"+\\send_raw ; {raw}")
+
     def send_raw(self, kind: str, text: str) -> None:
         """A raw radio command that has no reply (Elecraft SET commands).
         "send_raw 0" reads nothing back; plain "w" would wait for a CR the
@@ -480,6 +514,9 @@ class RigClient(HamlibClient):
                 self._queue_once("ant", "+y 0")     # 0: the antenna in use
             if "rx_ant" in c.ext_levels:
                 self._queue_once("level:rx_ant", "+l rx_ant")
+            if raw := DISPLAY_TEXT_RAW.get(c.model_number):
+                # ";" ends the answer: Elecraft replies have no newline
+                self._queue_once("display_text", f"+\\send_raw ; {raw}")
             self._queue_max_power()
         self._cycle += 1
         self.pump()
@@ -526,7 +563,9 @@ class RigClient(HamlibClient):
         if kind in self._dropped:
             return
         self._dropped.add(kind)
-        if kind.startswith("func:"):
+        if kind == "display_text":
+            self.state.display_text = ""
+        elif kind.startswith("func:"):
             self.state.funcs.pop(kind[5:], None)
         elif kind.startswith("level:"):
             self.state.levels.pop(kind[6:], None)
@@ -581,6 +620,8 @@ class RigClient(HamlibClient):
         elif kind == "ant":
             if m := re.match(r"ANT(\d+)", _value(text, "AntCurr") or ""):
                 s.ant = int(m.group(1))
+        elif kind == "display_text":
+            s.display_text = display_text(_value(text, "Send raw answer") or "")
         elif kind == "max_power":
             if (v := _value(text, "Power mW")) is not None:
                 s.max_power_w = float(v) / 1000.0

@@ -7,7 +7,7 @@ and puts the common controls on buttons.
 *Part of the MP series: [MP Rotor Control](https://github.com/stevemeuse/mp-rotor-control), [MP Power Meter](https://github.com/stevemeuse/mp-power-meter),
 [MP Rig Display](https://github.com/stevemeuse/mp-rig-display). Shared code and style: [mp-common](https://github.com/stevemeuse/mp-common).*
 
-Early prototype: version 0.0.9.
+Early prototype: version 0.0.13.
 
 ![Full layout](images/full.png)
 
@@ -118,6 +118,8 @@ commands through rigctld's `send_raw`. Others work around quirks in a backend.
 |---|---|---|
 | **ATU Tune** button | Taps the ATU TUNE switch: `SWT19;` (K3S/K3/KX3 Programmer's Reference, rev. F6, table 7) | K3, Hamlib 4.5.5 |
 | **RX ANT** button | The backend's `rx_ant` extra level: `L rx_ant 1` / `0`, read with `l rx_ant` (the radio's `AR` command) | K3, Hamlib 4.5.5 |
+| **VFO B display** read-out | Whatever the radio's VFO B display shows (its frequency, or what DISP selects there, such as `PA  34C` for the PA temperature) appears at the lower right of the VFO panel, in the mode's size but not bold. Read every few seconds with `DB;` (Programmer's Reference rev. F6, DB), sent as `send_raw ; DB;` | K3, Hamlib 4.5.5 |
+| **VFO B display** right-click menu | Chooses what VFO B shows: Normal, Time, Date, RIT/XIT offset, Supply voltage, Supply current, PA temperature or Front panel temperature, with `DB00;` … `DB07;` (DB SET format 2). The TECH MD modes (08–11) aren't offered | K3, Hamlib 4.5.5 |
 
 Hamlib 4.5.5's K3 backend, as seen on a K3:
 

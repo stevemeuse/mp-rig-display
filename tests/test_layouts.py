@@ -134,6 +134,30 @@ class LayoutTests(unittest.TestCase):
         w.rig._connected = False
         w.close()
 
+    def test_vfo_b_display_text_in_the_vfo_panel(self):
+        w = MainWindow(Settings())
+        w.show()
+        settle(self.app)
+        w.rig._connected = True
+        s = w.rig.state
+        s.freq, s.mode, s.display_text = 50_313_000, "PKTUSB", "PA 34C"
+        w._on_state(s)
+        self.assertEqual(w.freq.aux_text, "PA 34C")
+        self.assertIsNone(w._display_menu(None))      # model not known yet: no menu
+        w.rig.caps.model_number = 2029
+        sub = w._display_menu(None)
+        self.assertIn("PA temperature", [a.text() for a in sub.actions()])
+        # the mode's size, not bold
+        self.assertFalse(w.freq._aux().bold())
+        self.assertEqual(w.freq._aux().pointSizeF(), w.freq._sub().pointSizeF())
+        s.split, s.split_freq = True, 50_314_000          # both fit on the row
+        w._on_state(s)
+        w.freq.grab()
+        w.rig._connected = False
+        w._show_offline()
+        self.assertEqual(w.freq.aux_text, "")
+        w.close()
+
 
 if __name__ == "__main__":
     unittest.main()
