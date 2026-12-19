@@ -1,3 +1,12 @@
+mp-rig-display (0.0.13) unstable; urgency=medium
+
+  * Elecraft K3 / K3S: the VFO panel shows what the radio's VFO B
+    display shows (its frequency, or what DISP selects there, such as
+    the PA temperature) at the lower right; right-click to choose what
+    it shows.
+
+ -- Steve Meuse (N1JFU) <stevemeuse@users.noreply.github.com>  Sat, 19 Dec 2026 12:00:00 -0500
+
 mp-rig-display (0.0.12) unstable; urgency=medium
 
   * Windows and macOS: fixed a crash that could happen when the theme

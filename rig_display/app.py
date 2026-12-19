@@ -329,10 +329,26 @@ class MainWindow(QMainWindow):
         h.addSeparator()
         h.addAction(f"&About {APP_NAME}", self.about)
 
+    def _display_menu(self, parent: QMenu) -> QMenu | None:
+        """Radio-specific: what the radio's second display (K3: VFO B) shows."""
+        modes = self.rig.display_modes() if self.rig.is_connected else ()
+        if not modes:
+            return None
+        sub = QMenu("VFO B &display", parent)
+        for n, label in modes:
+            sub.addAction(label, lambda n=n: self.rig.set_display_mode(n))
+        return sub
+
     def _context_menu(self, pos) -> None:
         menu = QMenu(self)
+        quick = False
         if self._layout != "minimal":
             menu.addAction("Enter frequency…", self.enter_frequency)
+            quick = True
+        if sub := self._display_menu(menu):
+            menu.addMenu(sub)
+            quick = True
+        if quick:
             menu.addSeparator()
         for key, *_ in LAYOUTS:
             menu.addAction(self.layout_actions[key])
@@ -452,6 +468,7 @@ class MainWindow(QMainWindow):
 
     def _show_offline(self) -> None:
         self.freq.set_state(None, "VFO", "", "", "", False, True)
+        self.freq.set_aux_text("")
         self.smeter.set_rx(None)
         self.radio_box.set("—")
         self.txrx_box.set("—")
@@ -543,6 +560,7 @@ class MainWindow(QMainWindow):
             right = f"XIT {fmt_offset(s.xit)}"
         self.freq.set_state(s.freq, label, MODE_LABELS.get(s.mode, s.mode), width, right, s.ptt,
                             not connected, right_color)
+        self.freq.set_aux_text(s.display_text if connected else "")
 
         # meter
         if s.ptt:

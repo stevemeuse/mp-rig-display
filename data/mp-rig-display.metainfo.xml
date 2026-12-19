@@ -22,6 +22,13 @@
   <launchable type="desktop-id">mp-rig-display.desktop</launchable>
   <categories><category>HamRadio</category></categories>
   <releases>
+    <release version="0.0.13" date="2026-12-19">
+      <description>
+        <ul>
+          <li>Elecraft K3 / K3S: the VFO panel shows what the radio's VFO B display shows (its frequency, or what DISP selects there, such as the PA temperature) at the lower right; right-click to choose what it shows.</li>
+        </ul>
+      </description>
+    </release>
     <release version="0.0.12" date="2026-12-18">
       <description>
         <ul>

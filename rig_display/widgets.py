@@ -24,7 +24,8 @@ def _small(base: QFont) -> QFont:
 
 class FrequencyDisplay(QWidget):
     """The VFO read-out: a small grey label row, the frequency in a very large
-    bold face, and a second line with mode, filter width, split and RIT.
+    bold face, and a second line with mode, filter width, split and RIT, plus (K3)
+    the text of the radio's VFO B display, plain (not bold) at the right.
 
     Spin the mouse wheel over a digit to tune by that digit's place value;
     the digit under the pointer is underlined. Double-click to type a frequency."""
@@ -43,6 +44,7 @@ class FrequencyDisplay(QWidget):
         self.width_text = ""
         self.right_text = ""          # e.g. "TX 14.076.000" when split
         self.right_color = REFLECTED_COLOR
+        self.aux_text = ""            # the radio's second display, e.g. "PA 34C" (K3 VFO B)
         self.tx = False
         self.dim = True
         self.read_only = False        # Minimal layout: show only, no tuning
@@ -75,6 +77,12 @@ class FrequencyDisplay(QWidget):
     def _sub(self) -> QFont:
         return big_font(self.font(), 1.6)
 
+    def _aux(self) -> QFont:
+        """The mode's size, but not bold: it's there to glance at."""
+        f = self._sub()
+        f.setBold(False)
+        return f
+
     PAD = 14          # left and right inside the panel
 
     def _freq_sample(self) -> str:
@@ -94,6 +102,8 @@ class FrequencyDisplay(QWidget):
         sub_w = fm_m.horizontalAdvance(self.mode or "—") + 14 + fm_s.horizontalAdvance(self.width_text)
         if self.right_text:
             sub_w += 24 + fm_m.horizontalAdvance(self.right_text)
+        if self.aux_text:
+            sub_w += 24 + QFontMetrics(self._aux()).horizontalAdvance(self.aux_text)
         w = max(label_w, freq_w, sub_w) + 2 * self.PAD + 2
         return QSize(int(w), fm_s.height() + fm_b.height() + fm_m.height() + 18)
 
@@ -109,6 +119,15 @@ class FrequencyDisplay(QWidget):
             before = self.sizeHint()
             (self.freq, self.label, self.mode, self.width_text, self.right_text, self.tx, self.dim,
              self.right_color) = new
+            if self.sizeHint() != before:
+                self.updateGeometry()
+                self.sizeHintChanged.emit()
+            self.update()
+
+    def set_aux_text(self, text: str) -> None:
+        if text != self.aux_text:
+            before = self.sizeHint()
+            self.aux_text = text
             if self.sizeHint() != before:
                 self.updateGeometry()
                 self.sizeHintChanged.emit()
@@ -224,11 +243,20 @@ class FrequencyDisplay(QWidget):
             p.setFont(small)
             p.setPen(DIM_TEXT)
             p.drawText(QPointF(mx, y + fm_m.ascent()), self.width_text)
+        right_edge = r.width() - 14
         if self.right_text:
             p.setFont(sub)
             p.setPen(OFFLINE if self.dim else self.right_color)
-            p.drawText(QRectF(r.left(), y, r.width() - 14, fm_m.height()),
+            p.drawText(QRectF(r.left(), y, right_edge, fm_m.height()),
                        Qt.AlignmentFlag.AlignRight | Qt.AlignmentFlag.AlignVCenter, self.right_text)
+            right_edge -= fm_m.horizontalAdvance(self.right_text) + 24
+        if self.aux_text:
+            # on the mode's baseline, left of any split / RIT text
+            aux = self._aux()
+            p.setFont(aux)
+            p.setPen(OFFLINE if self.dim else REFLECTED_COLOR)   # a second reading
+            ax = r.left() + right_edge - QFontMetrics(aux).horizontalAdvance(self.aux_text)
+            p.drawText(QPointF(ax, y + fm_m.ascent()), self.aux_text)
         p.end()
 
 

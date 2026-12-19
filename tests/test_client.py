@@ -45,6 +45,7 @@ class FakeRigctld(socketserver.ThreadingTCPServer):
         self.units = {"SQL": 0, "MICGAIN": 20, "rx_ant": 0}
         self.dropped_mid_command = 0
         self.ant = 1
+        self.vfo_b_text = "PA  34C"        # what the K3's VFO B display shows
         super().__init__(("127.0.0.1", 0), Handler)
 
 
@@ -66,6 +67,11 @@ class Handler(socketserver.StreamRequestHandler):
             elif cmd.startswith("+Y "):
                 srv.ant = int(cmd.split()[1])
                 reply = f"set_ant: {srv.ant} 0\nRPRT 0\n"
+            elif cmd == "+\\send_raw ; DB;":
+                reply = f"send_raw: ; DB;\nSend raw answer: DB{srv.vfo_b_text};\nRPRT 0\n"
+            elif cmd.startswith("+\\send_raw 0 DB") and cmd.endswith(";"):
+                srv.vfo_b_text = {"04": "13.4 V  ", "06": "PA  34C"}.get(cmd[-3:-1], "?")
+                reply = f"send_raw: 0 {cmd.split()[-1]}\nSend raw answer:\nRPRT 0\n"
             elif cmd == "+f":
                 reply = "get_freq:\nFrequency: 50323000\nRPRT 0\n"
             elif cmd == "+m":
@@ -195,6 +201,26 @@ class ClientTests(unittest.TestCase):
         run_for(0.5)
         self.assertIn("+L rx_ant 1", srv.log)
         self.assertEqual(srv.units["rx_ant"], 1)
+        rig.stop()
+
+    def test_k3_vfo_b_display_text_is_read(self):
+        srv = self._serve(apf_delay=0.0)
+        rig = RigClient()
+        rig.SLOW_EVERY = 1
+        rig.start("127.0.0.1", srv.server_address[1], poll_ms=100)
+        run_for(1.0)
+        self.assertEqual(rig.state.display_text, "PA 34C")
+        srv.vfo_b_text = "50.313.00"
+        run_for(0.5)
+        self.assertEqual(rig.state.display_text, "50.313.00")
+        self.assertEqual(dict(rig.display_modes())[6], "PA temperature")
+        rig.set_display_mode(4)              # supply voltage: read back straight away
+        run_for(0.3)
+        self.assertIn("+\\send_raw 0 DB04;", srv.log)
+        self.assertEqual(rig.state.display_text, "13.4 V")
+        rig.set_display_mode(99)             # not a K3 mode: nothing sent
+        run_for(0.3)
+        self.assertNotIn("+\\send_raw 0 DB99;", srv.log)
         rig.stop()
 
     def test_stop_waits_for_the_command_in_flight(self):
