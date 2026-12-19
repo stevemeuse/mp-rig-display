@@ -1,4 +1,4 @@
-# Vendored from mp-common 0.3.6 (sha256 35c742ea50d34dff): edit it there, then run `make sync-common`.
+# Vendored from mp-common 0.3.7 (sha256 59221651b7709401): edit it there, then run `make sync-common`.
 """Light / dark / follow-the-desktop appearance for the window chrome: the menu
 bar, menus, dialogs and (on X11) the title bar. The app's own canvas is
 always dark.
@@ -16,6 +16,7 @@ import ctypes.util
 from PyQt6.QtCore import QEvent, QObject, Qt, QTimer, pyqtSignal, pyqtSlot
 from PyQt6.QtGui import QColor, QGuiApplication, QPalette
 from PyQt6.QtWidgets import QApplication, QStyleFactory, QWidget
+from PyQt6 import sip
 
 try:
     from PyQt6.QtDBus import (QDBus, QDBusArgument, QDBusConnection, QDBusMessage,
@@ -253,9 +254,24 @@ class ThemeManager(QObject):
         if (self._x11 is None or not w.isWindow() or not w.isVisible()
                 or w.windowType() not in (Qt.WindowType.Window, Qt.WindowType.Dialog)):
             return
-        self._x11.set_dark(int(w.winId()), self.dark)
+        self._x11.set_dark(window_id(w), self.dark)
+
+    def _title_bar_later(self, w: QWidget) -> None:
+        if not sip.isdeleted(w):
+            self._title_bar(w)
 
     def eventFilter(self, obj, ev) -> bool:
         if ev.type() == QEvent.Type.Show and isinstance(obj, QWidget) and obj.isWindow():
             self._title_bar(obj)
+            # Changing a flag such as stays-on-top makes Qt's xcb backend replace the X
+            # window while showing it, after this event: mark the new one too.
+            QTimer.singleShot(0, lambda w=obj: self._title_bar_later(w))
         return False
+
+
+def window_id(w: QWidget) -> int:
+    """The X window on screen now. QWidget.winId() keeps the first one's id: when Qt's
+    xcb backend replaces the X window (as it does when stays-on-top changes), only the
+    QWindow has the new one."""
+    h = w.windowHandle()
+    return int(h.winId()) if h is not None else int(w.winId())
