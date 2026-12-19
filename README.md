@@ -7,7 +7,7 @@ and puts the common controls on buttons.
 *Part of the MP series: [MP Rotor Control](https://github.com/stevemeuse/mp-rotor-control), [MP Power Meter](https://github.com/stevemeuse/mp-power-meter),
 [MP Rig Display](https://github.com/stevemeuse/mp-rig-display). Shared code and style: [mp-common](https://github.com/stevemeuse/mp-common).*
 
-Early prototype: version 0.0.13.
+Early prototype: version 0.0.14.
 
 ![Full layout](images/full.png)
 

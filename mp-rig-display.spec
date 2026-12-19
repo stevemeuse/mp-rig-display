@@ -1,5 +1,5 @@
 Name:           mp-rig-display
-Version:        0.0.13
+Version:        0.0.14
 Release:        1%{?dist}
 Summary:        Show and control a radio through Hamlib's rigctld
 License:        GPL-3.0-or-later
@@ -49,6 +49,9 @@ make install DESTDIR=%{buildroot} PREFIX=%{_prefix} PYTHON=%{__python3}
 %{_mandir}/man1/%{name}.1*
 
 %changelog
+* Sat Dec 19 2026 Steve Meuse (N1JFU) <stevemeuse@users.noreply.github.com> - 0.0.14-1
+- Dark title bar stays dark when Always on top is turned on or off (Linux, X11).
+
 * Sat Dec 19 2026 Steve Meuse (N1JFU) <stevemeuse@users.noreply.github.com> - 0.0.13-1
 - Elecraft K3 / K3S: the VFO panel shows what the radio's VFO B display shows (its frequency, or what DISP selects there, such as the PA temperature) at the lower right; right-click to choose what it shows.
 

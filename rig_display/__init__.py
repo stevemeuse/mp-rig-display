@@ -1,6 +1,6 @@
 """MP Rig Display: a Qt client for Hamlib's rigctld, in the MP Rotor Control style."""
 
-__version__ = "0.0.13"
+__version__ = "0.0.14"
 __author__ = "Steve Meuse, N1JFU"
 __url__ = "https://github.com/stevemeuse/mp-rig-display"
 
