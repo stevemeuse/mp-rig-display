@@ -1,10 +1,10 @@
-"""Setup dialog: where rigctld is, how often to poll it, and the theme."""
+"""Setup dialog: where rigctld is, how often to poll it, the theme and update checks."""
 
 from __future__ import annotations
 
 from dataclasses import replace
 
-from PyQt6.QtWidgets import (QComboBox, QDialog, QDialogButtonBox, QFormLayout, QGroupBox,
+from PyQt6.QtWidgets import (QCheckBox, QComboBox, QDialog, QDialogButtonBox, QFormLayout, QGroupBox,
                              QLabel, QLineEdit, QSpinBox, QVBoxLayout)
 
 from .settings import POLL_RATES, Settings
@@ -41,7 +41,11 @@ class SetupDialog(QDialog):
             self.theme.addItem(label.replace("&", ""), key)
         self.theme.setCurrentIndex(max(self.theme.findData(self._s.theme), 0))
         self.theme.setToolTip("Menus, dialogs and title bar. System follows the desktop's setting.")
-        QFormLayout(look).addRow("Theme:", self.theme)
+        self.check_updates = QCheckBox("Check GitHub for a newer version once a day")
+        self.check_updates.setChecked(self._s.check_updates)
+        look_form = QFormLayout(look)
+        look_form.addRow("Theme:", self.theme)
+        look_form.addRow(self.check_updates)
 
         buttons = QDialogButtonBox(QDialogButtonBox.StandardButton.Ok |
                                    QDialogButtonBox.StandardButton.Cancel)
@@ -58,4 +62,5 @@ class SetupDialog(QDialog):
         s.port = self.port.value()
         s.poll_ms = int(self.poll.currentData())
         s.theme = self.theme.currentData()
+        s.check_updates = self.check_updates.isChecked()
         return s

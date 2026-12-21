@@ -1,4 +1,4 @@
-<!-- Vendored from mp-common 0.3.7 (sha256 1a9055eff9ade1c2): edit it there, then run `make sync-common`. -->
+<!-- Vendored from mp-common 0.4.0 (sha256 1fe78814b24532e1): edit it there, then run `make sync-common`. -->
 # MP series style guide
 
 The house style for the MP ("Meat Proxy") amateur-radio programs by Steve Meuse, N1JFU:
@@ -140,7 +140,8 @@ Main                    [Domain, e.g. Radio]      View                         H
   Setup…      Ctrl+,      ...                        Full          Ctrl+Shift+1   User guide        F1
   Reconnect   Ctrl+Shift+R                           <layout 2>    Ctrl+Shift+2   <library> documentation (web)
   [app items]                                        <layout n>    Ctrl+Shift+n   ───
-  ───                                                ───                          About MP Noun Noun
+  ───                                                ───                          Check for updates…
+                                                                                  About MP Noun Noun
   Quit        Ctrl+Q                                 [app modes]   Ctrl+1…n
                                                      ───
                                                      Always on top
@@ -190,6 +191,8 @@ the left; permanent labels on the right, ending with the **connection label**: g
 - Title `Setup`; `QGroupBox`es with `QFormLayout`s; OK / Cancel (`QDialogButtonBox`).
 - First group is the connection: "Connect to <thing>". More than three groups → tabs.
 - The Theme combo also appears here (Appearance group), in step with the menu.
+- The "Check GitHub for a newer version once a day" checkbox (`check_updates`, see
+  [Updates](#updates)) goes in the last group.
 - OK applies and reconnects only if a connection setting changed.
 
 ### About box
@@ -208,6 +211,28 @@ Report problems: <a href="{__url__}/issues">GitHub issues</a></p>
 <p>Hamlib: {version}</p>                       <!-- only apps that use Hamlib -->
 <p>License: GNU GPL v3 or later.<br>Data credits...</p>
 ```
+
+### Updates
+
+Every app looks for a newer release of itself on GitHub with the vendored `updates.py`
+(§9): at most once a day, a few seconds after start-up and then daily while it runs, and
+whenever the user picks Help ▸ Check for updates…. A newer release opens a window
+(not modal, so the hardware keeps running) with its notes and **Download** /
+**Skip this version** / **Later**. Download opens the release's file for this install in
+the browser (`.deb`, `.rpm`, Windows zip or Apple Silicon `.dmg`; the release page when
+run from source); nothing is installed by the app. A failed automatic check says nothing;
+the menu item always answers.
+
+```python
+self.updates = Updates(self, lambda: self.settings, APP_NAME, __version__, __url__)
+w.updates.start()            # in main(), after w.start(): not on every reconnect
+help_.addAction("Check for &updates…", self.updates.check_now)
+```
+
+Settings: `check_updates: bool = True` (a checkbox in Setup, "Check GitHub for a newer
+version once a day"), and under session state `skipped_version: str = ""` and
+`last_update_check: int = 0`. The release notes the window shows are the ones CI writes,
+so keep the changelog bullets readable on their own.
 
 ### User guide
 
@@ -240,6 +265,7 @@ settings = Settings.load()
 theme = ThemeManager(app); theme.set_mode(settings.theme)
 w = MainWindow(settings, theme)
 w.restore_session(); w.show(); w.start()
+w.updates.start()                        # the daily update check (see Updates)
 return app.exec()
 ```
 
