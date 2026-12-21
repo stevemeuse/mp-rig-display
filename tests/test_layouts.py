@@ -134,6 +134,29 @@ class LayoutTests(unittest.TestCase):
         w.rig._connected = False
         w.close()
 
+    def test_swr_read_out(self):
+        from rig_display.style import BAD_COLOR, TEXT_COLOR, WARN_COLOR
+        w = MainWindow(Settings())
+        w.show()
+        settle(self.app)
+        w.rig._connected = True
+        s = w.rig.state
+        w._on_state(s)
+        self.assertFalse(w.swr_box.isVisible())       # not a K3
+        w.rig.caps.model_number = 2029
+        s.freq, s.ant, s.ptt = 50_313_000, 2, True
+        w._on_state(s)
+        self.assertTrue(w.swr_box.isVisible())
+        for swr, color in ((1.4, TEXT_COLOR), (2.5, WARN_COLOR), (20.9, BAD_COLOR)):
+            s.swr = swr
+            w._on_state(s)
+            self.assertEqual((w.swr_box.value, w.swr_box.color), (str(swr), color))
+        s.ptt = False
+        w._on_state(s)
+        self.assertEqual(w.swr_box.value, "—")        # never while receiving
+        w.rig._connected = False
+        w.close()
+
     def test_vfo_b_display_text_in_the_vfo_panel(self):
         w = MainWindow(Settings())
         w.show()

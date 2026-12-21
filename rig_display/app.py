@@ -201,7 +201,11 @@ class MainWindow(QMainWindow):
         self.offset_box = ReadoutBox("RIT/XIT", sample="+9.99 kHz")
         self.offset_box.setToolTip("RIT / XIT offset")
         grid.addWidget(self.offset_box, len(LEVELS) // 2, len(LEVELS) % 2)
-        grid.setRowStretch(len(LEVELS) // 2 + 1, 1)
+        self.swr_box = ReadoutBox("SWR", sample="99.9")
+        self.swr_box.setToolTip("SWR while transmitting")
+        self.swr_box.hide()
+        grid.setRowStretch(len(LEVELS) // 2 + 2, 1)
+        self.levels_grid = grid
 
         mid = QHBoxLayout()
         mid.setSpacing(10)
@@ -479,6 +483,7 @@ class MainWindow(QMainWindow):
         for box in self.level_boxes.values():
             box.set("—")
         self.offset_box.set("—")
+        self.swr_box.set("—")
         for buttons in (self.mode_buttons, self.band_buttons, self.func_buttons):
             for b in buttons.values():
                 b.setChecked(False)
@@ -568,7 +573,10 @@ class MainWindow(QMainWindow):
 
         # meter
         if s.ptt:
-            self.smeter.set_tx(s.power_w, s.max_power_w)
+            if s.tx_meter == "alc":
+                self.smeter.set_tx_alc(s.alc)
+            else:
+                self.smeter.set_tx(s.power_w, s.max_power_w)
         else:
             self.smeter.set_rx(s.strength)
         self.txrx_box.set("TX" if s.ptt else "RX", BAD_COLOR if s.ptt else GOOD_COLOR)
@@ -595,6 +603,7 @@ class MainWindow(QMainWindow):
         if "XIT" in caps.get_funcs and s.funcs.get("XIT"):
             offsets.append("X " + fmt_offset(s.xit))
         self.offset_box.set(" / ".join(offsets) if offsets else "—")
+        self._show_swr(s)
 
         # buttons
         for b in (self.b_vfo_a, self.b_vfo_b, self.b_copy, self.b_swap, self.b_split, self.b_atu):
@@ -626,6 +635,21 @@ class MainWindow(QMainWindow):
                 on = bool(s.funcs.get(name))
             b.setChecked(on)
             b.setEnabled(connected and (name in ("PRE", "ATT") or name in caps.set_funcs))
+
+    def _show_swr(self, s: RigState) -> None:
+        show = self.rig.can_read_swr()
+        if show:
+            # next to RIT/XIT, in AGC's place when the radio can't read AGC
+            row = len(LEVELS) // 2 + (0 if self.level_boxes["AGC"].isHidden() else 1)
+            at = self.levels_grid.indexOf(self.swr_box)
+            if at < 0 or self.levels_grid.getItemPosition(at)[0] != row:
+                self.levels_grid.addWidget(self.swr_box, row, 0)
+        self.swr_box.setVisible(show)
+        if s.swr is None or not s.ptt:
+            self.swr_box.set("—")
+        else:
+            self.swr_box.set(f"{s.swr:.1f}", BAD_COLOR if s.swr > 3 else
+                             WARN_COLOR if s.swr > 2 else TEXT_COLOR)
 
     def _on_refused(self, model: int, kinds: set) -> None:
         self.settings.set_refused(model, kinds)

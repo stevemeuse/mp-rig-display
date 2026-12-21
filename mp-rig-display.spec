@@ -1,5 +1,5 @@
 Name:           mp-rig-display
-Version:        0.0.16
+Version:        0.0.17
 Release:        1%{?dist}
 Summary:        Show and control a radio through Hamlib's rigctld
 License:        GPL-3.0-or-later
@@ -49,6 +49,11 @@ make install DESTDIR=%{buildroot} PREFIX=%{_prefix} PYTHON=%{__python3}
 %{_mandir}/man1/%{name}.1*
 
 %changelog
+* Mon Dec 21 2026 Steve Meuse (N1JFU) <stevemeuse@users.noreply.github.com> - 0.0.17-1
+- Elecraft K3, K3S and K4: the transmit meter follows the one selected on the radio, power in watts or ALC in bars.
+- Elecraft K3 and K3S: new SWR read-out, updated while transmitting (needs radio firmware 5.66 or later).
+- Fixed: transmitting with the K3's meter set to ALC turned the power reading off for good. It comes back by itself after updating.
+
 * Sun Dec 20 2026 Steve Meuse (N1JFU) <stevemeuse@users.noreply.github.com> - 0.0.16-1
 - New --profile NAME option: runs a second copy with its own settings (another radio). The window title ends with [NAME]; see the user guide.
 

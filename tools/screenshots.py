@@ -67,6 +67,7 @@ REPLIES = {
     "+y 0": "get_ant: 0\nAntCurr: ANT1 \nOption: 0\nAntTx: ANT_UNKNOWN \nAntRx: ANT_UNKNOWN ",
     "+\\dump_caps": "dump_caps:\n" + CAPS,
     "+\\dump_state": "dump_state:\n" + STATE,
+    "+\\send_raw ; SW;": "send_raw: ; SW;\nSend raw answer: SW012;",
     "+\\get_info": "get_info:\nInfo: None",
 }
 

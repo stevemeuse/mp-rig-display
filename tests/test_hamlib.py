@@ -2,7 +2,7 @@ import unittest
 
 from rig_display.app import band_of, parse_freq
 from rig_display.hamlib import (caps_from_dump_caps, caps_from_dump_state, display_text, format_freq,
-                                s_units)
+                                parse_swr, s_units)
 
 K3_STATE = """dump_state:
 1
@@ -81,6 +81,12 @@ class ParseTests(unittest.TestCase):
         self.assertEqual(display_text("DBPA  34C;"), "PA 34C")
         self.assertEqual(display_text("DB50.313.00;"), "50.313.00")
         self.assertEqual(display_text(""), "")
+
+    def test_swr(self):
+        self.assertEqual(parse_swr("SW010;"), 1.0)
+        self.assertEqual(parse_swr("SW209;"), 20.9)
+        self.assertIsNone(parse_swr("?;"))
+        self.assertIsNone(parse_swr(""))
 
     def test_s_units(self):
         self.assertEqual(s_units(-54), "S0")
