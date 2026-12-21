@@ -22,6 +22,13 @@
   <launchable type="desktop-id">mp-rig-display.desktop</launchable>
   <categories><category>HamRadio</category></categories>
   <releases>
+    <release version="0.0.15" date="2026-12-20">
+      <description>
+        <ul>
+          <li>Update check: once a day MP Rig Display asks GitHub for a newer release and offers to download it (Help &gt; Check for updates…; turn it off in Setup).</li>
+        </ul>
+      </description>
+    </release>
     <release version="0.0.14" date="2026-12-19">
       <description>
         <ul>

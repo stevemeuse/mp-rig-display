@@ -18,6 +18,7 @@ from .setup_dialog import SetupDialog
 from .style import (BAD_COLOR, BG_COLOR, DIM_TEXT, FORWARD_COLOR, GOOD_COLOR, REFLECTED_COLOR,
                     TEXT_COLOR, WARN_COLOR, PillButton, ReadoutBox)
 from .theme import THEMES, ThemeManager
+from .updates import Updates
 from .widgets import FrequencyDisplay, LevelBox, SMeter
 
 APP_NAME = "MP Rig Display"
@@ -116,6 +117,7 @@ class MainWindow(QMainWindow):
         self.rig.errorOccurred.connect(lambda t: self.message(t, error=True, timeout=6))
         self.rig.known_bad = settings.refused_queries()
         self.rig.droppedChanged.connect(self._on_refused)
+        self.updates = Updates(self, lambda: self.settings, APP_NAME, __version__, __url__)
         self._msg_error = False
         self._layout: str | None = None
         self.conn_override: tuple[tuple[str, int], tuple[str, int]] | None = None
@@ -327,6 +329,7 @@ class MainWindow(QMainWindow):
         a = h.addAction("&User guide", self.show_help)
         a.setShortcut(QKeySequence.StandardKey.HelpContents)
         h.addSeparator()
+        h.addAction("Check for &updates…", self.updates.check_now)
         h.addAction(f"&About {APP_NAME}", self.about)
 
     def _display_menu(self, parent: QMenu) -> QMenu | None:
@@ -773,4 +776,5 @@ def main(host: str | None = None, port: int | None = None) -> int:
         w.setWindowFlag(Qt.WindowType.WindowStaysOnTopHint, True)
     w.show()
     w.start()
+    w.updates.start()
     return app.exec()

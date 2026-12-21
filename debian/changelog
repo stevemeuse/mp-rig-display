@@ -1,3 +1,11 @@
+mp-rig-display (0.0.15) unstable; urgency=medium
+
+  * Update check: once a day MP Rig Display asks GitHub for a newer release
+    and offers to download it (Help > Check for updates…; turn it off in
+    Setup).
+
+ -- Steve Meuse (N1JFU) <stevemeuse@users.noreply.github.com>  Sun, 20 Dec 2026 19:21:16 -0500
+
 mp-rig-display (0.0.14) unstable; urgency=medium
 
   * Dark title bar stays dark when Always on top is turned on or off (Linux,
