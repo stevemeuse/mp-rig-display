@@ -648,7 +648,7 @@ class MainWindow(QMainWindow):
         if s.swr is None or not s.ptt:
             self.swr_box.set("—")
         else:
-            self.swr_box.set(f"{s.swr:.1f}", BAD_COLOR if s.swr > 3 else
+            self.swr_box.set(f"{s.swr:.1f}", BAD_COLOR if s.swr > 2.5 else
                              WARN_COLOR if s.swr > 2 else TEXT_COLOR)
 
     def _on_refused(self, model: int, kinds: set) -> None:

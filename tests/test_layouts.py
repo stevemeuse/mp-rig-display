@@ -147,7 +147,8 @@ class LayoutTests(unittest.TestCase):
         s.freq, s.ant, s.ptt = 50_313_000, 2, True
         w._on_state(s)
         self.assertTrue(w.swr_box.isVisible())
-        for swr, color in ((1.4, TEXT_COLOR), (2.5, WARN_COLOR), (20.9, BAD_COLOR)):
+        for swr, color in ((2.0, TEXT_COLOR), (2.1, WARN_COLOR), (2.5, WARN_COLOR),
+                           (2.6, BAD_COLOR), (20.9, BAD_COLOR)):
             s.swr = swr
             w._on_state(s)
             self.assertEqual((w.swr_box.value, w.swr_box.color), (str(swr), color))
