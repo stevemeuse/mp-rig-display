@@ -1,4 +1,4 @@
-# Vendored from mp-common 0.4.0 (sha256 55f57997fa0f77e9): edit it there, then run `make sync-common`.
+# Vendored from mp-common 0.5.0 (sha256 55f57997fa0f77e9): edit it there, then run `make sync-common`.
 """Tell the user when a newer release of the app is on GitHub, and offer the download.
 
 Every MP program checks its own repo's latest release (GitHub's

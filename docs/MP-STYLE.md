@@ -1,4 +1,4 @@
-<!-- Vendored from mp-common 0.4.0 (sha256 1fe78814b24532e1): edit it there, then run `make sync-common`. -->
+<!-- Vendored from mp-common 0.5.0 (sha256 a4ff7efa453dcdd9): edit it there, then run `make sync-common`. -->
 # MP series style guide
 
 The house style for the MP ("Meat Proxy") amateur-radio programs by Steve Meuse, N1JFU:
@@ -37,12 +37,14 @@ pattern into new code just because the file around it still uses it.
 | Daemon | `<name>d` | `mp-power-meterd` |
 | Command-line tool | `<name>-cli` | `mp-power-meter-cli` |
 | Settings folder | `~/.config/<name>/` (QSettings) | `~/.config/mp-rig-display/` |
-| Window title | `MP App — <device or context>` (em dash) | `MP Rig Display — Elecraft K3` |
+| Window title | `MP App — <device or context>` (em dash), `[profile]` last if any | `MP Rig Display — Elecraft K3` |
 
 The window title is set in full, app name first. Don't call
 `QApplication.setApplicationDisplayName()`: Qt then appends the display name to every
 window title that doesn't already end with it (on X11, Wayland and Windows), so
 "MP Rig Display — Elecraft K3" comes out "MP Rig Display — Elecraft K3 — MP Rig Display".
+Every `setWindowTitle` of the main window goes through `settings_base.with_profile()`,
+which adds ` [NAME]` under `--profile NAME`, so two copies' windows can be told apart.
 
 ### TCP ports
 
@@ -277,6 +279,11 @@ Connect automatically at start-up; never block the GUI while connecting.
 - Use `argparse` (`prog="mp-noun-noun"`) for anything beyond `--version`.
 - Connection overrides are `--host H` and `--port P` and apply to that run only; they
   are not saved.
+- Every GUI accepts `--profile NAME`, to run a second copy with its own settings (a second
+  radio, another callsign). `__main__.py` checks the name with
+  `settings_base.check_profile` (argparse `type=`) and calls
+  `settings_base.set_profile(name)` before importing the app, so everything loads from
+  `~/.config/mp-noun-noun/mp-noun-noun-NAME.conf`. Without `--profile` nothing changes.
 - A combined package can dispatch from `__main__.py` (`--cli`, `--daemon`), but each
   tool also gets its own installed binary.
 
@@ -294,6 +301,11 @@ Connect automatically at start-up; never block the GUI while connecting.
 - Session state (geometry, last target, recording) goes after a
   `# --- session state` comment.
 - Renaming a setting needs a migration in `load()`, never a silent reset.
+- Reach the settings through `Settings.qsettings()`, never `QSettings("mp-noun-noun", ...)`
+  directly, so a profile gets its own. A file kept beside them (history, heard list) is
+  `Settings.data_file("heard.json")`, which adds the profile to the name; a data folder
+  the app writes to adds `settings_base.profile_suffix()`. Read-only shared data (maps,
+  `cty.dat`) and keyring entries stay shared.
 - Passwords go in the system keyring (python3-keyring), never in QSettings: one
   `Credentials("mp-noun-noun")` (vendored `credentials.py`) per app, entries under
   `<app>/<service>`. Tests set `credentials.keyring = None`.

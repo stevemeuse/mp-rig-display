@@ -22,6 +22,13 @@
   <launchable type="desktop-id">mp-rig-display.desktop</launchable>
   <categories><category>HamRadio</category></categories>
   <releases>
+    <release version="0.0.16" date="2026-12-20">
+      <description>
+        <ul>
+          <li>New --profile NAME option: runs a second copy with its own settings (another radio). The window title ends with [NAME]; see the user guide.</li>
+        </ul>
+      </description>
+    </release>
     <release version="0.0.15" date="2026-12-20">
       <description>
         <ul>

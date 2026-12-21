@@ -1,4 +1,4 @@
-# Vendored from mp-common 0.4.0 (sha256 779aa98415d2fe04): edit it there, then run `make sync-common`.
+# Vendored from mp-common 0.5.0 (sha256 779aa98415d2fe04): edit it there, then run `make sync-common`.
 # Lint rules for every MP program (run by `make lint` and in CI): pyflakes, pycodestyle
 # errors and warnings, lines up to 110 characters (MP-STYLE.md section 7).
 line-length = 110
