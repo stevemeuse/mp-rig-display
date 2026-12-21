@@ -48,6 +48,13 @@ UNSUPPORTED = {-1, -4, -5, -8, -11}
 OPTIONAL_PREFIXES = ("level:", "func:", "rit", "xit", "info", "max_power", "split_freq", "ant",
                      "display_text")
 SLOW_QUERY_S = 2.0
+# The transmit meters, by RigState.tx_meter.
+TX_METERS = {"power": "RFPOWER_METER_WATTS", "alc": "ALC"}
+TX_METER_KINDS = {f"level:{name}" for name in TX_METERS.values()}
+# Radios with one transmit bar graph, showing power or ALC as selected on the radio.
+# Their Hamlib backend reads only the one selected and answers EINVAL for the other,
+# so a refusal means "the other meter", not "can't do that".
+SHARED_TX_METER = {2029, 2043, 2047}      # Elecraft K3, K3S, K4 (same backend code)
 # Queries known to fail on a radio, by Hamlib model, so that no client asks them
 # even once. Asking costs more than time: on the K3 (Hamlib 4.5.5) reading APF
 # fails only after 6 s, and if another client is using rigctld meanwhile, rigctld
@@ -73,6 +80,12 @@ K3_DISPLAY_MODES = ((0, "Normal (VFO B frequency)"), (1, "Time"), (2, "Date"),
                     (3, "RIT/XIT offset"), (4, "Supply voltage"), (5, "Supply current"),
                     (6, "PA temperature"), (7, "Front panel temperature"))
 DISPLAY_MODES = {2029: K3_DISPLAY_MODES, 2043: K3_DISPLAY_MODES}
+# Raw command that reads the SWR of the latest transmission, in tenths ("SW014;" = 1.4:1).
+# Hamlib's K3 backend offers no SWR level. Programmer's Reference rev. G5, SW: needs K3
+# firmware 5.66. The radio keeps the last value while receiving, and that one can be junk
+# from the power dropping (20.9 on a K3 into 1.0:1).
+SWR_RAW = {2029: "SW;",      # K3
+           2043: "SW;"}      # K3S
 AGC_NAMES = {0: "Off", 1: "Super fast", 2: "Fast", 3: "Slow", 4: "User", 5: "Medium", 6: "Auto"}
 
 
@@ -197,6 +210,9 @@ class RigState:
     xit: int = 0
     strength: float | None = None        # dB relative to S9
     power_w: float | None = None         # RFPOWER_METER_WATTS while transmitting
+    alc: float | None = None             # ALC, 0..1, while transmitting
+    swr: float | None = None             # while transmitting
+    tx_meter: str = "power"              # which TX_METERS entry is being read
     max_power_w: float | None = None     # RFPOWER 1.0 in watts on this band / mode
     info: str = ""
     ant: int | None = None               # antenna port in use (1, 2 …)
@@ -216,6 +232,12 @@ def display_text(answer: str) -> str:
     if answer.startswith("DB"):
         answer = answer[2:]
     return " ".join(answer.rstrip(";").split())
+
+
+def parse_swr(answer: str) -> float | None:
+    """The SWR in an ``SW;`` answer: 'SW014;' -> 1.4; None if it isn't one ('?;')."""
+    m = re.fullmatch(r"SW(\d{3});?", answer.strip())
+    return int(m.group(1)) / 10 if m else None
 
 
 def _bare_value(reply: list[str]) -> str | None:
@@ -261,6 +283,11 @@ class RigClient(HamlibClient):
         # After ATU Tune: watch PTT closely so a short tune cycle shows up.
         self._watch_tx_until = 0.0
         self._watch_tx_seen = False
+        self._meter_switched = False      # already tried the other TX meter this poll
+        self._swr_raw: float | None = None       # the radio's latest answer
+        self._swr_old: float | None = None       # left over from the last transmission
+        self._swr_same = 0                       # polls with power that still gave that one
+        self._swr_new: float | None = None       # shown once PTT is seen to be still on
         self._tx_watch = QTimer(self, interval=100, timeout=self._watch_tx)
 
     # ------------------------------------------------------------------ API
@@ -312,6 +339,9 @@ class RigClient(HamlibClient):
         self._set("ant", f"+Y {n} 0")
         self._queue_next("ant", "+y 0")
         self.stateChanged.emit(self.state)
+
+    def can_read_swr(self) -> bool:
+        return self.caps.model_number in SWR_RAW and "swr" not in self._dropped
 
     def vfo_op(self, op: str) -> None:
         self._set(f"op:{op}", f"+G {op}")
@@ -404,8 +434,9 @@ class RigClient(HamlibClient):
         urgent = [("ptt", "+t")]
         if self.state.ptt:
             self._watch_tx_seen = True
-            if "RFPOWER_METER_WATTS" in self.caps.get_levels:
-                urgent.append(("level:RFPOWER_METER_WATTS", "+l RFPOWER_METER_WATTS"))
+            if meter := self._tx_meter_query():
+                self._meter_switched = False
+                urgent.append(meter)
         # first in line after any set, ahead of the routine polls
         for kind, line in reversed(urgent):
             if self._inflight and self._inflight.kind == kind:
@@ -463,6 +494,8 @@ class RigClient(HamlibClient):
         self._dropped.clear()
         self._cycle = 0
         self._max_power_key = None
+        self._swr_raw = self._swr_old = self._swr_new = None
+        self._swr_same = 0
         self._level_step.clear()
         self._wheel_pos.clear()
         self._nudge = None
@@ -491,10 +524,15 @@ class RigClient(HamlibClient):
         self._queue_once("freq", "+f")
         self._queue_once("mode", "+m")
         self._queue_once("ptt", "+t")
-        if self.state.ptt and "RFPOWER_METER_WATTS" in c.get_levels:
-            self._queue_once("level:RFPOWER_METER_WATTS", "+l RFPOWER_METER_WATTS")
+        if self.state.ptt and (meter := self._tx_meter_query()):
+            self._meter_switched = False
+            self._queue_once(*meter)
         elif "STRENGTH" in c.get_levels or not c.get_levels:
             self._queue_once("level:STRENGTH", "+l STRENGTH")
+        # SWR: while transmitting, plus once on connecting to learn what is left over
+        # from before (and whether the firmware knows the command)
+        if self.can_read_swr() and (self.state.ptt or self._swr_raw is None):
+            self._queue_once("swr", self._swr_line())
         if self._cycle % self.SLOW_EVERY == 0:
             self._queue_once("vfo", "+v")
             self._queue_once("split", "+s")
@@ -520,6 +558,54 @@ class RigClient(HamlibClient):
             self._queue_max_power()
         self._cycle += 1
         self.pump()
+
+    def _swr_line(self) -> str:
+        return f"+\\send_raw ; {SWR_RAW[self.caps.model_number]}"
+
+    def _apply_swr(self, val: float | None) -> None:
+        s = self.state
+        if val is None:                   # "?;": unknown command, or the radio is busy
+            if self._swr_raw is None:
+                self._fails["swr"] = self._fails.get("swr", 0) + 1
+                if self._fails["swr"] >= 3:
+                    self._drop("swr")
+            return
+        self._fails.pop("swr", None)
+        self._swr_raw = val
+        if not s.ptt:
+            self._swr_old = val
+            return
+        # The radio updates the value only once there is power: take an unchanged one
+        # for real only after a few polls with the transmit meter up.
+        if val == self._swr_old:
+            self._swr_same += bool(s.power_w or s.alc)
+            if self._swr_same < 3:
+                return
+        self._swr_old = None
+        # Read as the radio unkeys, it can be junk: wait for the next PTT answer.
+        self._swr_new = val
+
+    def _shared_tx_meter(self) -> bool:
+        return (self.caps.model_number in SHARED_TX_METER
+                and set(TX_METERS.values()) <= self.caps.get_levels)
+
+    def _tx_meter_query(self) -> tuple[str, str] | None:
+        """(kind, command) that reads the transmit meter; None if the radio has none."""
+        name = TX_METERS[self.state.tx_meter]
+        if name not in self.caps.get_levels or f"level:{name}" in self._dropped:
+            return None
+        return f"level:{name}", f"+l {name}"
+
+    def _try_other_tx_meter(self, kind: str) -> None:
+        """The radio refused this TX meter: read the other one, at most once per poll."""
+        s = self.state
+        if self._meter_switched or not s.ptt or kind != f"level:{TX_METERS[s.tx_meter]}":
+            return
+        self._meter_switched = True
+        s.tx_meter = "alc" if s.tx_meter == "power" else "power"
+        s.power_w = s.alc = None
+        self._queue_next(*self._tx_meter_query())
+        self.stateChanged.emit(s)
 
     def _queue_max_power(self) -> None:
         """Full-scale watts (RFPOWER = 1.0) for this band and mode, for the power bar."""
@@ -550,7 +636,10 @@ class RigClient(HamlibClient):
             # read the real value back
             self._cycle = 0
             return
-        if kind.startswith(OPTIONAL_PREFIXES) and code in UNSUPPORTED:
+        if kind in TX_METER_KINDS and self._shared_tx_meter():
+            if code == -1:                # EINVAL; anything else is a passing glitch
+                self._try_other_tx_meter(kind)
+        elif kind.startswith(OPTIONAL_PREFIXES) and code in UNSUPPORTED:
             self._drop(kind)
         elif code in UNSUPPORTED or kind.startswith("dump"):
             # core queries (frequency, mode …): only give up after repeated failures
@@ -560,7 +649,7 @@ class RigClient(HamlibClient):
 
     def _drop(self, kind: str) -> None:
         """Stop polling a query, and remember it for this radio model."""
-        if kind in self._dropped:
+        if kind in self._dropped or (kind in TX_METER_KINDS and self._shared_tx_meter()):
             return
         self._dropped.add(kind)
         if kind == "display_text":
@@ -581,6 +670,10 @@ class RigClient(HamlibClient):
         if kind == "dump_state":
             caps_from_dump_state(text, self.caps)
             model = self.caps.model_number
+            if model in SHARED_TX_METER and self.known_bad.get(model, set()) & TX_METER_KINDS:
+                # saved by versions before 0.0.17, which took "other meter" for "can't"
+                self.known_bad[model] -= TX_METER_KINDS
+                self.droppedChanged.emit(model, set(self.known_bad[model]))
             self._dropped |= self.known_bad.get(model, set()) | self.builtin_refused.get(model, set())
             return
         if kind == "dump_caps":
@@ -604,9 +697,19 @@ class RigClient(HamlibClient):
         elif kind == "ptt":
             was = s.ptt
             s.ptt = (_value(text, "PTT") or "0") != "0"
+            if s.ptt:
+                if self._swr_new is not None:
+                    s.swr = self._swr_new
+            else:
+                s.swr = None
+            self._swr_new = None
             if s.ptt != was:
+                self._swr_same = 0
                 s.power_w = None
+                s.alc = None
                 s.strength = None
+                if was and self.can_read_swr():
+                    self._queue_next("swr", self._swr_line())     # what is left over
         elif kind == "split":
             s.split = (_value(text, "Split") or "0") != "0"
             s.tx_vfo = _value(text, "TX VFO") or ""
@@ -622,6 +725,8 @@ class RigClient(HamlibClient):
                 s.ant = int(m.group(1))
         elif kind == "display_text":
             s.display_text = display_text(_value(text, "Send raw answer") or "")
+        elif kind == "swr":
+            self._apply_swr(parse_swr(_value(text, "Send raw answer") or ""))
         elif kind == "max_power":
             if (v := _value(text, "Power mW")) is not None:
                 s.max_power_w = float(v) / 1000.0
@@ -638,6 +743,8 @@ class RigClient(HamlibClient):
                 s.strength = val
             elif name == "RFPOWER_METER_WATTS":
                 s.power_w = val
+            elif name == "ALC":
+                s.alc = val
             else:
                 s.levels[name] = val
                 if self._nudge and self._nudge[0] == name:

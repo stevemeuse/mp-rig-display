@@ -1,3 +1,14 @@
+mp-rig-display (0.0.17) unstable; urgency=medium
+
+  * Elecraft K3, K3S and K4: the transmit meter follows the one selected on
+    the radio, power in watts or ALC in bars.
+  * Elecraft K3 and K3S: new SWR read-out, updated while transmitting (needs
+    radio firmware 5.66 or later).
+  * Fixed: transmitting with the K3's meter set to ALC turned the power
+    reading off for good. It comes back by itself after updating.
+
+ -- Steve Meuse (N1JFU) <stevemeuse@users.noreply.github.com>  Mon, 21 Dec 2026 16:45:53 -0500
+
 mp-rig-display (0.0.16) unstable; urgency=medium
 
   * New --profile NAME option: runs a second copy with its own settings

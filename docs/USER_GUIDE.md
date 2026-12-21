@@ -62,6 +62,12 @@ The **read-outs** show the radio's settings and meters. Spin the mouse wheel ove
 **Power**, **AF** or **RF gain**, **Squelch**, **Keyer**, **NR**, **Mic** or **Comp** to
 change them. **PTT** shows RX or TX, and **RIT/XIT** the offset.
 
+While transmitting, the S-meter becomes a **power** meter. On an Elecraft K3, K3S or K4 it
+shows **ALC** instead (0 to 7 bars) when the radio's own meter is set to ALC.
+
+On a K3 or K3S, **SWR** shows the SWR while you transmit: yellow above 2:1, red above 2.5:1.
+While receiving it shows a dash.
+
 Some buttons only appear on radios that support them:
 
 - **ATU Tune** starts the radio's internal antenna tuner. The radio transmits while it

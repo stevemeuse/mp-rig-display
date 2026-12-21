@@ -22,6 +22,15 @@
   <launchable type="desktop-id">mp-rig-display.desktop</launchable>
   <categories><category>HamRadio</category></categories>
   <releases>
+    <release version="0.0.17" date="2026-12-21">
+      <description>
+        <ul>
+          <li>Elecraft K3, K3S and K4: the transmit meter follows the one selected on the radio, power in watts or ALC in bars.</li>
+          <li>Elecraft K3 and K3S: new SWR read-out, updated while transmitting (needs radio firmware 5.66 or later).</li>
+          <li>Fixed: transmitting with the K3's meter set to ALC turned the power reading off for good. It comes back by itself after updating.</li>
+        </ul>
+      </description>
+    </release>
     <release version="0.0.16" date="2026-12-20">
       <description>
         <ul>

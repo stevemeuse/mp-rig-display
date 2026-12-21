@@ -121,6 +121,8 @@ commands through rigctld's `send_raw`. Others work around quirks in a backend.
 | **RX ANT** button | The backend's `rx_ant` extra level: `L rx_ant 1` / `0`, read with `l rx_ant` (the radio's `AR` command) | K3, Hamlib 4.5.5 |
 | **VFO B display** read-out | Whatever the radio's VFO B display shows (its frequency, or what DISP selects there, such as `PA  34C` for the PA temperature) appears at the lower right of the VFO panel, in the mode's size but not bold. Read every few seconds with `DB;` (Programmer's Reference rev. F6, DB), sent as `send_raw ; DB;` | K3, Hamlib 4.5.5 |
 | **VFO B display** right-click menu | Chooses what VFO B shows: Normal, Time, Date, RIT/XIT offset, Supply voltage, Supply current, PA temperature or Front panel temperature, with `DB00;` … `DB07;` (DB SET format 2). The TECH MD modes (08–11) aren't offered | K3, Hamlib 4.5.5 |
+| **Transmit meter** | Follows the meter selected on the radio: power in watts, or ALC in bars (0–7). The radio has one transmit bar graph, so only the selected one can be read; the app switches when the radio refuses the other. The K4 (Hamlib model 2047) uses the same backend code and gets the same treatment | K3, Hamlib 4.5.5 |
+| **SWR** read-out | Read with `SW;` (Programmer's Reference rev. G5, SW; needs firmware 5.66), sent as `send_raw ; SW;`, once per poll while transmitting, and shown only then. Works with either transmit meter selected. The radio goes on reporting the last value while receiving, and it can be junk from the power dropping (20.9 into a 1.0:1 load), so the app reads it once after unkeying, only to recognise it as left over | K3 (firmware 5.67), Hamlib 4.5.5 |
 
 Hamlib 4.5.5's K3 backend, as seen on a K3:
 
@@ -138,6 +140,7 @@ Hamlib 4.5.5's K3 backend, as seen on a K3:
   lights up instead of RTTY-R.
 * No A=B or A/B swap: the backend's only VFO operations are UP and DOWN, so those buttons
   are hidden.
+* The K3's compression meter (CMP) can't be read: `BG` returns only the ALC half.
 * The power reading during transmit reads 0 W, at least during an ATU tune.
 
 ### Elecraft KX3 (Hamlib model 2045)

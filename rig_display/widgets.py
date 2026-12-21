@@ -262,16 +262,19 @@ class FrequencyDisplay(QWidget):
 
 class SMeter(QWidget):
     """S-meter while receiving (S1…S9 then +dB, with a falling peak marker),
-    power in watts while transmitting."""
+    power in watts, or ALC in bars, while transmitting."""
 
+    ALC_BARS = 7          # the K3's ALC scale
     S9_FRAC = 0.6         # S9 sits at 60 % of the scale; +60 dB at the end
 
     def __init__(self, parent=None):
         super().__init__(parent)
         self.db: float | None = None
         self.watts: float | None = None
+        self.alc: float | None = None     # 0..1
         self.full_w = 100.0
         self.tx = False
+        self.tx_alc = False               # transmitting, and the meter shows ALC
         self.peak_db: float | None = None
         self._peak_t = 0.0
         self.setSizePolicy(QSizePolicy.Policy.Expanding, QSizePolicy.Policy.Fixed)
@@ -298,10 +301,19 @@ class SMeter(QWidget):
         self.update()
 
     def set_tx(self, watts: float | None, full_w: float | None) -> None:
-        self.tx, self.watts = True, watts
+        self.tx, self.tx_alc, self.watts = True, False, watts
         if full_w:
             self.full_w = full_w
         self.update()
+
+    def set_tx_alc(self, alc: float | None) -> None:
+        self.tx, self.tx_alc, self.alc = True, True, alc
+        self.update()
+
+    def _label(self) -> str:
+        if self.tx:
+            return "ALC" if self.tx_alc else "POWER"
+        return "S-METER"
 
     @classmethod
     def frac_db(cls, db: float) -> float:
@@ -310,6 +322,8 @@ class SMeter(QWidget):
         return cls.S9_FRAC + min(db, 60) / 60 * (1 - cls.S9_FRAC)
 
     def _value_text(self) -> str:
+        if self.tx and self.tx_alc:
+            return "—" if self.alc is None else f"{self.alc * self.ALC_BARS:.0f}"
         if self.tx:
             return "—" if self.watts is None else f"{self.watts:.0f} W"
         return "—" if self.db is None else s_units(self.db)
@@ -333,7 +347,7 @@ class SMeter(QWidget):
         p.setFont(self.font())
         p.setPen(DIM_TEXT)
         p.drawText(QRectF(outer.left() + 10, top, label_w, bar_h), Qt.AlignmentFlag.AlignVCenter,
-                   "POWER" if self.tx else "S-METER")
+                   self._label())
         p.setFont(bold)
         p.setPen(BAD_COLOR if self.tx else TEXT_COLOR)
         p.drawText(QRectF(x1, top, value_w - 10, bar_h),
@@ -344,7 +358,10 @@ class SMeter(QWidget):
         p.setBrush(TRACK_COLOR)
         p.drawRoundedRect(track, 4, 4)
 
-        if self.tx:
+        if self.tx and self.tx_alc:
+            frac = max(0.0, min(self.alc or 0.0, 1.0))
+            stops = [(0.0, FORWARD_COLOR)]
+        elif self.tx:
             frac = 0.0 if self.watts is None else max(0.0, min(self.watts / self.full_w, 1.0))
             stops = [(0.0, FORWARD_COLOR)]
         else:
@@ -370,7 +387,9 @@ class SMeter(QWidget):
             p.drawLine(QPointF(px, top - 3), QPointF(px, top + bar_h + 3))
 
         p.setFont(small)
-        if self.tx:
+        if self.tx and self.tx_alc:
+            ticks = [(i / self.ALC_BARS, str(i)) for i in range(self.ALC_BARS + 1)]
+        elif self.tx:
             step = _nice_step(self.full_w)
             ticks = [(i * step / self.full_w, f"{i * step:g}") for i in range(int(self.full_w / step) + 1)]
             ticks[-1] = (ticks[-1][0], ticks[-1][1] + " W")

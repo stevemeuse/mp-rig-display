@@ -17,7 +17,8 @@ Model name:\tK3
 Mfg name:\tElecraft
 Get functions: NB VOX APF LOCK RIT XIT
 Set functions: NB VOX APF LOCK RIT XIT
-Get level: AF(0..0/0) AGC(0..0/0) SQL(0..0/0) MICGAIN(0..0/0) STRENGTH(0..0/0)
+Get level: AF(0..0/0) AGC(0..0/0) SQL(0..0/0) MICGAIN(0..0/0) STRENGTH(0..0/0) \
+ALC(0..0/0) RFPOWER_METER_WATTS(0..0/0)
 Set level: AF(0..0/0) AGC(0..0/0) SQL(0..0/0) MICGAIN(0..0/0)
 Mode list: USB LSB CW PKTUSB
 VFO list: VFOA VFOB
@@ -45,6 +46,11 @@ class FakeRigctld(socketserver.ThreadingTCPServer):
         self.units = {"SQL": 0, "MICGAIN": 20, "rx_ant": 0}
         self.dropped_mid_command = 0
         self.ant = 1
+        self.ptt = False
+        self.tx_meter = "RFPOWER_METER_WATTS"      # the K3 refuses the meter not selected
+        self.meter_code = -1
+        self.watts = 50.0
+        self.swr = "SW209"                 # left over from an earlier transmission
         self.vfo_b_text = "PA  34C"        # what the K3's VFO B display shows
         super().__init__(("127.0.0.1", 0), Handler)
 
@@ -61,12 +67,22 @@ class Handler(socketserver.StreamRequestHandler):
                 reply = "get_func: APF\nRPRT -5\n"
             elif cmd in ("+u NB", "+l AGC"):
                 reply = f"{cmd[1:]}\nRPRT -8\n"
+            elif cmd == "+t":
+                reply = f"get_ptt:\nPTT: {int(srv.ptt)}\nRPRT 0\n"
+            elif cmd in ("+l ALC", "+l RFPOWER_METER_WATTS"):
+                name = cmd[3:]
+                value = {"ALC": 5 / 7, "RFPOWER_METER_WATTS": srv.watts}[name] if srv.ptt else 0.0
+                reply = (f"get_level: {name}\n{value:.6f}\nRPRT 0\n"
+                         if name == srv.tx_meter or not srv.ptt
+                         else f"get_level: {name}\nRPRT {srv.meter_code}\n")
             elif cmd == "+y 0":
                 reply = (f"get_ant: 0\nAntCurr: ANT{srv.ant} \nOption: 0\n"
                          "AntTx: ANT_UNKNOWN \nAntRx: ANT_UNKNOWN \nRPRT 0\n")
             elif cmd.startswith("+Y "):
                 srv.ant = int(cmd.split()[1])
                 reply = f"set_ant: {srv.ant} 0\nRPRT 0\n"
+            elif cmd == "+\\send_raw ; SW;":
+                reply = f"send_raw: ; SW;\nSend raw answer: {srv.swr};\nRPRT 0\n"
             elif cmd == "+\\send_raw ; DB;":
                 reply = f"send_raw: ; DB;\nSend raw answer: DB{srv.vfo_b_text};\nRPRT 0\n"
             elif cmd.startswith("+\\send_raw 0 DB") and cmd.endswith(";"):
@@ -201,6 +217,98 @@ class ClientTests(unittest.TestCase):
         run_for(0.5)
         self.assertIn("+L rx_ant 1", srv.log)
         self.assertEqual(srv.units["rx_ant"], 1)
+        rig.stop()
+
+    def test_tx_meter_follows_the_one_selected_on_the_k3(self):
+        srv = self._serve(apf_delay=0.0)
+        srv.ptt, srv.tx_meter = True, "ALC"
+        rig = RigClient()
+        # saved by an older version, which took the refusal for "can't do that"
+        rig.known_bad = {2029: {"level:RFPOWER_METER_WATTS", "func:APF"}}
+        saved = {}
+        rig.droppedChanged.connect(lambda m, k: saved.update({m: set(k)}))
+        rig.start("127.0.0.1", srv.server_address[1], poll_ms=100)
+        run_for(1.5)
+        self.assertEqual(saved[2029], {"func:APF"})
+        self.assertEqual(rig.state.tx_meter, "alc")
+        self.assertAlmostEqual(rig.state.alc, 5 / 7, places=5)
+        self.assertIsNone(rig.state.power_w)
+        srv.tx_meter = "RFPOWER_METER_WATTS"     # switched on the radio, mid-transmission
+        run_for(0.6)
+        self.assertEqual(rig.state.tx_meter, "power")
+        self.assertEqual(rig.state.power_w, 50.0)
+        self.assertIsNone(rig.state.alc)
+        self.assertFalse({"level:ALC", "level:RFPOWER_METER_WATTS"} & rig.dropped)
+        rig.stop()
+
+    def test_refused_tx_meters_are_not_hammered_or_dropped(self):
+        srv = self._serve(apf_delay=0.0)
+        srv.ptt, srv.tx_meter = True, "neither"
+        rig = RigClient()
+        rig.start("127.0.0.1", srv.server_address[1], poll_ms=100)
+        run_for(1.5)
+        asked = sum(c in ("+l ALC", "+l RFPOWER_METER_WATTS") for c in srv.log)
+        self.assertGreater(asked, 2)
+        self.assertLessEqual(asked, 2 * srv.log.count("+t"))
+        srv.tx_meter, srv.meter_code = "ALC", -8
+        run_for(0.6)
+        self.assertFalse({"level:ALC", "level:RFPOWER_METER_WATTS"} & rig.dropped)
+        rig.stop()
+
+    def test_swr_is_read_while_transmitting_and_never_left_over(self):
+        srv = self._serve(apf_delay=0.0)
+        rig = RigClient()
+        rig.start("127.0.0.1", srv.server_address[1], poll_ms=100)
+        run_for(1.0)
+        ask = "+\\send_raw ; SW;"
+        self.assertIsNone(rig.state.swr)             # 20.9 is from before we connected
+        self.assertEqual(srv.log.count(ask), 1)      # and not polled while receiving
+        srv.ptt, srv.watts = True, 0.0               # keyed, no power yet
+        run_for(0.5)
+        self.assertIsNone(rig.state.swr)
+        srv.watts, srv.swr = 50.0, "SW014"
+        run_for(0.5)
+        self.assertEqual(rig.state.swr, 1.4)
+        srv.ptt, srv.swr = False, "SW209"            # junk as the power drops
+        run_for(0.5)
+        self.assertIsNone(rig.state.swr)
+        n = srv.log.count(ask)
+        run_for(0.4)
+        self.assertEqual(srv.log.count(ask), n)      # read once more, then no polling
+        seen = []
+        rig.stateChanged.connect(lambda s: seen.append(s.swr))
+        srv.ptt, srv.watts = True, 0.0               # keyed again, junk still there
+        run_for(0.4)
+        srv.watts, srv.swr = 50.0, "SW012"
+        run_for(0.5)
+        self.assertEqual(rig.state.swr, 1.2)
+        self.assertNotIn(20.9, seen)
+        srv.ptt, srv.swr = False, "SW012"
+        run_for(0.4)
+        srv.ptt = True                               # really the same SWR again
+        run_for(1.0)
+        self.assertEqual(rig.state.swr, 1.2)
+        rig.stop()
+
+    def test_swr_junk_read_while_unkeying_is_not_shown(self):
+        rig = RigClient()
+        rig._apply("ptt", ["get_ptt:", "PTT: 1", "RPRT 0"])
+        rig._apply_swr(20.9)                         # unkeyed since the last PTT answer
+        self.assertIsNone(rig.state.swr)
+        rig._apply("ptt", ["get_ptt:", "PTT: 0", "RPRT 0"])
+        self.assertIsNone(rig.state.swr)
+
+    def test_swr_is_given_up_on_old_firmware_for_this_connection_only(self):
+        srv = self._serve(apf_delay=0.0)
+        srv.swr = "?"
+        rig = RigClient()
+        saved = {}
+        rig.droppedChanged.connect(lambda m, k: saved.update({m: k}))
+        rig.start("127.0.0.1", srv.server_address[1], poll_ms=100)
+        run_for(1.5)
+        self.assertFalse(rig.can_read_swr())
+        self.assertEqual(srv.log.count("+\\send_raw ; SW;"), 3)
+        self.assertEqual(saved, {})
         rig.stop()
 
     def test_k3_vfo_b_display_text_is_read(self):
