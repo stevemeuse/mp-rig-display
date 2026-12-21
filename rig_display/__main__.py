@@ -3,6 +3,7 @@
 import argparse
 
 from . import __version__
+from .settings_base import check_profile, set_profile
 
 
 def port(text: str) -> int:
@@ -20,8 +21,11 @@ ap = argparse.ArgumentParser(
 ap.add_argument("--host", help="connect to rigctld on HOST for this run (not saved)")
 ap.add_argument("--port", type=port, metavar="PORT",
                 help="connect to rigctld on PORT for this run (not saved)")
+ap.add_argument("--profile", type=check_profile, metavar="NAME",
+                help="use the settings of profile NAME, to run a second copy for another radio")
 ap.add_argument("--version", action="version", version=f"mp-rig-display {__version__}")
 opts, _qt_args = ap.parse_known_args()   # anything else (Qt's own -style, -platform ...) goes to Qt
+set_profile(opts.profile)                # before anything loads the settings
 
 from .app import main  # noqa: E402
 

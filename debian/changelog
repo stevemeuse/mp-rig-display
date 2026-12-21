@@ -1,3 +1,10 @@
+mp-rig-display (0.0.16) unstable; urgency=medium
+
+  * New --profile NAME option: runs a second copy with its own settings
+    (another radio). The window title ends with [NAME]; see the user guide.
+
+ -- Steve Meuse (N1JFU) <stevemeuse@users.noreply.github.com>  Sun, 20 Dec 2026 20:15:28 -0500
+
 mp-rig-display (0.0.15) unstable; urgency=medium
 
   * Update check: once a day MP Rig Display asks GitHub for a newer release

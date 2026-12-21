@@ -1,5 +1,5 @@
 Name:           mp-rig-display
-Version:        0.0.15
+Version:        0.0.16
 Release:        1%{?dist}
 Summary:        Show and control a radio through Hamlib's rigctld
 License:        GPL-3.0-or-later
@@ -49,6 +49,9 @@ make install DESTDIR=%{buildroot} PREFIX=%{_prefix} PYTHON=%{__python3}
 %{_mandir}/man1/%{name}.1*
 
 %changelog
+* Sun Dec 20 2026 Steve Meuse (N1JFU) <stevemeuse@users.noreply.github.com> - 0.0.16-1
+- New --profile NAME option: runs a second copy with its own settings (another radio). The window title ends with [NAME]; see the user guide.
+
 * Sun Dec 20 2026 Steve Meuse (N1JFU) <stevemeuse@users.noreply.github.com> - 0.0.15-1
 - Update check: once a day MP Rig Display asks GitHub for a newer release and offers to download it (Help > Check for updates…; turn it off in Setup).
 

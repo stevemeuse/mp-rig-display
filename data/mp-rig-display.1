@@ -1,10 +1,11 @@
-.TH MP-RIG-DISPLAY 1 "December 2026" "mp-rig-display 0.0.15" "User Commands"
+.TH MP-RIG-DISPLAY 1 "December 2026" "mp-rig-display 0.0.16" "User Commands"
 .SH NAME
 mp-rig-display \- show and control a radio through Hamlib's rigctld
 .SH SYNOPSIS
 .B mp-rig-display
 [\fB\-\-host\fR \fIHOST\fR]
 [\fB\-\-port\fR \fIPORT\fR]
+[\fB\-\-profile\fR \fINAME\fR]
 [\fB\-\-version\fR]
 [\fB\-h\fR|\fB\-\-help\fR]
 .SH DESCRIPTION
@@ -30,6 +31,11 @@ Connect to rigctld on \fIHOST\fR for this run (default: the saved setting, local
 .BI \-\-port " PORT"
 Connect to rigctld on \fIPORT\fR for this run (default: the saved setting, 4532).
 .TP
+.BI \-\-profile " NAME"
+Use the settings of profile \fINAME\fR (letters, digits, \- _ . only) instead of the
+ordinary ones, so a second copy can run alongside the first with its own settings (another radio, another rigctld).
+A new profile starts from the defaults. The window title ends with [\fINAME\fR].
+.TP
 .B \-\-version
 Print the version and exit.
 .TP
@@ -39,6 +45,9 @@ Print a short usage summary and exit.
 .TP
 .I ~/.config/mp-rig-display/mp-rig-display.conf
 User settings.
+.TP
+.I ~/.config/mp-rig-display/mp-rig-display\-NAME.conf
+The settings of profile \fINAME\fR (\fB\-\-profile\fR).
 .SH NOTES
 Hamlib 4.5's rigctld can stop answering for good if a client disconnects while it is in
 the middle of a radio command. mp-rig-display never does that, but if rigctld stops

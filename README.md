@@ -61,9 +61,10 @@ Build the packages yourself with `make deb` or `make rpm`; they are written to `
 
 ## Run
 
-    mp-rig-display [--host H] [--port P]
+    mp-rig-display [--host H] [--port P] [--profile NAME]
 
-Connects to `localhost:4532` by default (Main ▸ Setup to change it).
+Connects to `localhost:4532` by default (Main ▸ Setup to change it). `--profile NAME`
+runs a second copy with its own settings, for another radio.
 
 ## Using it
 

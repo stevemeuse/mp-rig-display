@@ -30,6 +30,19 @@ straight away; MP Rig Display also retries on its own every few seconds.
 `mp-rig-display --host shack-pc --port 4532` connects somewhere else for one run only,
 without changing the saved setting.
 
+### Two radios at once
+
+Run a second copy with its own settings by giving it a profile name:
+
+    mp-rig-display --profile ft991
+
+The profile keeps everything Setup and the View menu keep (the rigctld address, layout,
+window place, theme…) apart from the ordinary settings, and the window title ends with
+**[ft991]** so you can tell the windows apart. A new profile starts from the defaults:
+open Setup in that window and point it at the second radio's rigctld, which needs a port
+of its own (`rigctld … -t 4542`). Use the same `--profile` every time, for example in a
+copy of the desktop launcher.
+
 ## Tuning
 
 - **Mouse wheel over a digit** of the frequency tunes by that digit. The digit under

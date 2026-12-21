@@ -5,7 +5,7 @@ from __future__ import annotations
 import sys
 from pathlib import Path
 
-from PyQt6.QtCore import QByteArray, QSettings, QSize, Qt, QTimer
+from PyQt6.QtCore import QByteArray, QSize, Qt, QTimer
 from PyQt6.QtGui import QAction, QActionGroup, QIcon, QKeySequence, QPalette
 from PyQt6.QtWidgets import (QApplication, QGridLayout, QHBoxLayout, QInputDialog, QLabel,
                              QMainWindow, QMenu, QVBoxLayout, QWidget)
@@ -14,6 +14,7 @@ from . import __author__, __url__, __version__
 from .helpmenu import show_about, show_user_guide
 from .hamlib import AGC_NAMES, PERCENT_LEVELS, RigCaps, RigClient, RigState, format_freq
 from .settings import Settings
+from .settings_base import with_profile
 from .setup_dialog import SetupDialog
 from .style import (BAD_COLOR, BG_COLOR, DIM_TEXT, FORWARD_COLOR, GOOD_COLOR, REFLECTED_COLOR,
                     TEXT_COLOR, WARN_COLOR, PillButton, ReadoutBox)
@@ -423,7 +424,7 @@ class MainWindow(QMainWindow):
             self.setMinimumSize(0, 0)
             self.setMaximumSize(16777215, 16777215)
         default = DEFAULT_SIZES[key]
-        size = QSettings("mp-rig-display", "mp-rig-display").value(f"size/{key}", default)
+        size = Settings.qsettings().value(f"size/{key}", default)
         if not isinstance(size, QSize):
             size = default
         self.resize(max(size.width(), hint.width()),
@@ -437,7 +438,7 @@ class MainWindow(QMainWindow):
     def _remember_size(self, key: str) -> None:
         if key == "minimal":
             return            # always sized to fit
-        q = QSettings("mp-rig-display", "mp-rig-display")
+        q = Settings.qsettings()
         q.setValue(f"size/{key}", self.normalGeometry().size() if self.isMaximized() else self.size())
 
     def restore_session(self) -> None:
@@ -487,7 +488,7 @@ class MainWindow(QMainWindow):
             b.setChecked(False)
             b.setEnabled(False)
         self.b_ant.setText("ANT")
-        self.setWindowTitle(APP_NAME)
+        self.setWindowTitle(with_profile(APP_NAME))
 
     # ---- capabilities -----------------------------------------------------------
     def _on_caps(self, caps: RigCaps) -> None:
@@ -496,7 +497,7 @@ class MainWindow(QMainWindow):
         self.radio_box.sample = caps.name or "Unknown"
         self.radio_box.updateGeometry()
         self.radio_box.set(caps.name or "Unknown")
-        self.setWindowTitle(f"{APP_NAME} — {caps.name}" if caps.name else APP_NAME)
+        self.setWindowTitle(with_profile(f"{APP_NAME} — {caps.name}" if caps.name else APP_NAME))
 
         # modes, in a sensible order
         lay = self.mode_row.layout()
