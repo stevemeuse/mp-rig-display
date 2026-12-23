@@ -1,4 +1,4 @@
-<!-- Vendored from mp-common 0.5.0 (sha256 a4ff7efa453dcdd9): edit it there, then run `make sync-common`. -->
+<!-- Vendored from mp-common 0.5.1 (sha256 07b7a6ca40fa2496): edit it there, then run `make sync-common`. -->
 # MP series style guide
 
 The house style for the MP ("Meat Proxy") amateur-radio programs by Steve Meuse, N1JFU:
@@ -399,6 +399,11 @@ the apps) holds the canonical copy; `make sync-common` copies them in, each with
 - CI (`.github/workflows/build.yml`) builds and installs both packages. The Fedora job runs
   in `quay.io/fedora/fedora:latest`, not Docker Hub's `fedora:latest`: Docker Hub refuses
   GitHub's shared runners when they hit its pull limit, and the job then fails before it starts.
+- Raspberry Pi: the `_all.deb` is the Pi package too; there is no separate arm64 build. CI's
+  `pi` job proves it: on GitHub's arm64 runner (`ubuntu-24.04-arm`), in Debian 12 and 13
+  containers (what Raspberry Pi OS is based on; from `public.ecr.aws`, again not Docker
+  Hub), it installs the .deb the `deb` job built, runs the tests and loads the app. A
+  release needs it to pass. The README's install line names Raspberry Pi OS.
 - The version lives in **five places**, and CI fails if they disagree:
   1. `noun_noun/__init__.py` `__version__`
   2. `mp-noun-noun.spec` `Version:` and a new `%changelog` entry
