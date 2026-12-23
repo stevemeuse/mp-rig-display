@@ -101,6 +101,41 @@ jobs:
           name: rpm
           path: out/*.rpm
 
+  pi:
+    name: Raspberry Pi (arm64, Debian ${{ matrix.debian }})
+    # The .deb is Architecture: all, so the Pi uses the same file: this installs the one
+    # built above on arm64, on the Debian releases Raspberry Pi OS is based on.
+    needs: deb
+    runs-on: ubuntu-24.04-arm
+    strategy:
+      fail-fast: false
+      matrix:
+        debian: [12, 13]
+    # Amazon's mirror of the official image: Docker Hub refuses shared runners at its pull limit
+    container: public.ecr.aws/docker/library/debian:${{ matrix.debian }}
+    env:
+      LANG: C.UTF-8
+      DEBIAN_FRONTEND: noninteractive
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/download-artifact@v8
+        with:
+          name: deb
+          path: out
+      - name: Check this is arm64
+        run: test "$(dpkg --print-architecture)" = arm64
+      - name: Install the package and run it
+        run: |
+          apt-get update
+          apt-get install -y ./out/mp-rig-display_*_all.deb
+          mp-rig-display --version
+          QT_QPA_PLATFORM=offscreen python3 -I -c \
+            "import sys; sys.path.insert(0, '/usr/share/mp-rig-display'); import rig_display.app; print('app imports OK')"
+      - name: Tests
+        run: |
+          apt-get install -y --no-install-recommends make
+          make test
+
   bundles:
     uses: ./.github/workflows/bundles.yml
 
@@ -109,13 +144,13 @@ jobs:
     # Windows and macOS are optional: a failure there, or GitHub having no Mac free (a job
     # nobody picks up is cancelled after 15 minutes), leaves that file out instead of
     # stopping the release; backfill.yml tries again each night. The release still waits
-    # for them, so a slow build isn't left out; it needs only the version check and both
-    # Linux packages. The zip and .dmg exist only if their tests and bundle checks passed.
+    # for them, so a slow build isn't left out; it needs only the version check, both
+    # Linux packages and the Raspberry Pi check. The zip and .dmg exist only if their tests and bundle checks passed.
     if: >-
       always() && github.ref_type == 'tag'
       && needs.versions.result == 'success' && needs.deb.result == 'success'
-      && needs.rpm.result == 'success'
-    needs: [versions, deb, rpm, bundles]
+      && needs.rpm.result == 'success' && needs.pi.result == 'success'
+    needs: [versions, deb, rpm, pi, bundles]
     runs-on: ubuntu-24.04
     permissions:
       contents: write
