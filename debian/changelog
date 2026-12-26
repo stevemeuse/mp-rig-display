@@ -1,3 +1,15 @@
+mp-rig-display (0.0.18) unstable; urgency=medium
+
+  * Linux: use an Elecraft K-Pod with any radio (turn it on in Main > Setup
+    > K-Pod). The knob tunes, the rocker picks VFO A, VFO B or RIT/XIT, and
+    each of the eight buttons has a tap and a hold action you can choose. If
+    the K-Pod is already plugged in when you install this version, unplug it
+    and plug it back in.
+  * Fixed: just after changing VFO, the frequency and mode of the other VFO
+    could show for a moment.
+
+ -- Steve Meuse (N1JFU) <stevemeuse@users.noreply.github.com>  Sat, 26 Dec 2026 11:07:04 -0500
+
 mp-rig-display (0.0.17) unstable; urgency=medium
 
   * Elecraft K3, K3S and K4: the transmit meter follows the one selected on

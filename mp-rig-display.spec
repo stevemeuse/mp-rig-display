@@ -1,5 +1,5 @@
 Name:           mp-rig-display
-Version:        0.0.17
+Version:        0.0.18
 Release:        1%{?dist}
 Summary:        Show and control a radio through Hamlib's rigctld
 License:        GPL-3.0-or-later
@@ -47,8 +47,13 @@ make install DESTDIR=%{buildroot} PREFIX=%{_prefix} PYTHON=%{__python3}
 %{_datadir}/icons/hicolor/scalable/apps/%{name}.svg
 %{_datadir}/metainfo/%{name}.metainfo.xml
 %{_mandir}/man1/%{name}.1*
+%{_prefix}/lib/udev/rules.d/70-%{name}-kpod.rules
 
 %changelog
+* Sat Dec 26 2026 Steve Meuse (N1JFU) <stevemeuse@users.noreply.github.com> - 0.0.18-1
+- Linux: use an Elecraft K-Pod with any radio (turn it on in Main > Setup > K-Pod). The knob tunes, the rocker picks VFO A, VFO B or RIT/XIT, and each of the eight buttons has a tap and a hold action you can choose. If the K-Pod is already plugged in when you install this version, unplug it and plug it back in.
+- Fixed: just after changing VFO, the frequency and mode of the other VFO could show for a moment.
+
 * Mon Dec 21 2026 Steve Meuse (N1JFU) <stevemeuse@users.noreply.github.com> - 0.0.17-1
 - Elecraft K3, K3S and K4: the transmit meter follows the one selected on the radio, power in watts or ALC in bars.
 - Elecraft K3 and K3S: new SWR read-out, updated while transmitting (needs radio firmware 5.66 or later).

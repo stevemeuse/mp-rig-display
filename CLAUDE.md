@@ -24,9 +24,13 @@ packaging and release. This file only adds what is specific to this repo.
 - `hamlib.py`: `RigClient`, a `HamlibClient` (from `hamlib_client.py`): reads
   `\dump_state` and `\dump_caps` on connect, then a fast poll set every cycle and a slow
   set every few. Sets jump the queue and replace an unsent set of the same kind; a poll
-  answer older than a set is ignored. Queries a radio refuses are dropped (and remembered per model
+  answer older than a set is ignored. After a VFO change `freq_known` is False until the new
+  VFO's frequency is read: relative tuning must check it. Queries a radio refuses are dropped (and remembered per model
   in the `refused` setting).
 - `app.py`: MainWindow, Radio menu, layouts (Full / Compact / Minimal), `main()`
+- `kpod.py`: Elecraft K-Pod over hidraw (Linux only). Its idle replies are all zeros, which
+  would decode as "rocker in the centre": only a report whose first byte is 'u' counts.
+  `app.py` maps it onto the on-screen buttons (`kpod_actions()`, `_kpod_*`)
 - `widgets.py`: VFO, S-meter and other painted widgets
 - `settings.py`, `setup_dialog.py`, `theme.py`, `style.py`
 

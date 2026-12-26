@@ -20,7 +20,9 @@ run:
 install:
 	install -d $(DESTDIR)$(APPDIR)/rig_display $(DESTDIR)$(APPDIR)/docs $(DESTDIR)$(PREFIX)/bin \
 	           $(DESTDIR)$(PREFIX)/share/applications $(DESTDIR)$(PREFIX)/share/icons/hicolor/scalable/apps \
-	           $(DESTDIR)$(PREFIX)/share/metainfo $(DESTDIR)$(PREFIX)/share/man/man1
+	           $(DESTDIR)$(PREFIX)/share/metainfo $(DESTDIR)$(PREFIX)/share/man/man1 \
+	           $(DESTDIR)$(PREFIX)/lib/udev/rules.d
+	install -m 644 data/70-$(NAME)-kpod.rules $(DESTDIR)$(PREFIX)/lib/udev/rules.d/
 	install -m 644 rig_display/*.py $(DESTDIR)$(APPDIR)/rig_display/
 	install -m 644 docs/USER_GUIDE.md $(DESTDIR)$(APPDIR)/docs/
 	install -m 644 data/$(NAME).svg $(DESTDIR)$(PREFIX)/share/icons/hicolor/scalable/apps/
@@ -32,6 +34,7 @@ install:
 
 uninstall:
 	rm -rf $(DESTDIR)$(APPDIR)
+	rm -f $(DESTDIR)$(PREFIX)/lib/udev/rules.d/70-$(NAME)-kpod.rules
 	rm -f $(DESTDIR)$(PREFIX)/bin/$(NAME) $(DESTDIR)$(PREFIX)/share/applications/$(NAME).desktop \
 	      $(DESTDIR)$(PREFIX)/share/icons/hicolor/scalable/apps/$(NAME).svg \
 	      $(DESTDIR)$(PREFIX)/share/metainfo/$(NAME).metainfo.xml $(DESTDIR)$(PREFIX)/share/man/man1/$(NAME).1

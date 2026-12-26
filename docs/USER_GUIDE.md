@@ -96,6 +96,33 @@ enough for what it shows. Full and Compact remember their own window sizes.
 
 **Always on top** (View, or the right-click menu) keeps the window above the others.
 
+## Elecraft K-Pod
+
+On Linux, MP Rig Display can use an Elecraft K-Pod plugged into this computer's USB port, with
+any radio. Turn it on in **Main ▸ Setup… ▸ K-Pod**. The status bar then shows **K-Pod**, green
+while it's connected; hold the pointer over it for details. It works in every layout, Minimal
+included.
+
+- **Knob**: tunes by the **Tuning step** for each of its 200 ticks a turn: 10 Hz (2 kHz a
+  turn) unless you change it in Setup.
+- **Rocker**: left selects VFO A, centre VFO B. On the right, the knob changes the RIT offset
+  (500 Hz a turn) and turns RIT on if it's off; if only XIT is on, it changes that instead.
+  Moving the rocker back leaves RIT as it is. The VFO doesn't change when MP Rig Display
+  starts, only when you move the rocker.
+- **Buttons 1-8**: a tap and a hold each do what Setup says. At first, taps select the bands
+  80, 40, 30, 20, 17, 15, 12 and 10 m; holds select LSB, USB, CW and DATA, then switch NB, NR,
+  PRE and ATT. **Next tuning step** goes round the steps. **ATU Tune** makes the radio
+  transmit, so no button does it unless you choose it.
+
+If the pointer text says **No permission**, unplug the K-Pod and plug it back in: the package
+installs a rule that lets you use it, which counts from the next time it's plugged in. When
+running from source, install the rule first:
+
+    sudo install -m 644 data/70-mp-rig-display-kpod.rules /etc/udev/rules.d/
+    sudo udevadm control --reload
+
+Only one program at a time can use the K-Pod.
+
 ## Setup
 
 **Main ▸ Setup…** (Ctrl+,), also on the right-click menu, holds the connection settings
