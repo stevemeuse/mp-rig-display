@@ -1,5 +1,5 @@
 Name:           mp-rig-display
-Version:        0.0.18
+Version:        0.0.19
 Release:        1%{?dist}
 Summary:        Show and control a radio through Hamlib's rigctld
 License:        GPL-3.0-or-later
@@ -38,6 +38,19 @@ make install DESTDIR=%{buildroot} PREFIX=%{_prefix} PYTHON=%{__python3}
 %py_byte_compile %{__python3} %{buildroot}%{_datadir}/%{name}
 %endif
 
+%post
+# Apply the K-Pod's udev rule to one that is already plugged in, so it needn't be
+# replugged. Only the K-Pod is triggered. Keep in step with debian/mp-rig-display.postinst.
+if [ -S /run/udev/control ]; then
+    udevadm control --reload || :
+    for dev in /sys/class/hidraw/*; do
+        if grep -qs '^HID_ID=0003:000004D8:0000F12D$' "$dev/device/uevent"; then
+            udevadm trigger --action=change "$dev" || :
+        fi
+    done
+fi
+:
+
 %files
 %license LICENSE
 %doc README.md
@@ -50,6 +63,9 @@ make install DESTDIR=%{buildroot} PREFIX=%{_prefix} PYTHON=%{__python3}
 %{_prefix}/lib/udev/rules.d/70-%{name}-kpod.rules
 
 %changelog
+* Sat Dec 26 2026 Steve Meuse (N1JFU) <stevemeuse@users.noreply.github.com> - 0.0.19-1
+- Linux: installing the .deb or .rpm now sets up access to an Elecraft K-Pod that is already plugged in, so you no longer need to unplug it and plug it back in.
+
 * Sat Dec 26 2026 Steve Meuse (N1JFU) <stevemeuse@users.noreply.github.com> - 0.0.18-1
 - Linux: use an Elecraft K-Pod with any radio (turn it on in Main > Setup > K-Pod). The knob tunes, the rocker picks VFO A, VFO B or RIT/XIT, and each of the eight buttons has a tap and a hold action you can choose. If the K-Pod is already plugged in when you install this version, unplug it and plug it back in.
 - Fixed: just after changing VFO, the frequency and mode of the other VFO could show for a moment.

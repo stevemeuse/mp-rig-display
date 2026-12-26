@@ -114,9 +114,9 @@ included.
   PRE and ATT. **Next tuning step** goes round the steps. **ATU Tune** makes the radio
   transmit, so no button does it unless you choose it.
 
-If the pointer text says **No permission**, unplug the K-Pod and plug it back in: the package
-installs a rule that lets you use it, which counts from the next time it's plugged in. When
-running from source, install the rule first:
+The package installs a rule that lets you use the K-Pod, and applies it at once, even to one
+that's already plugged in. If the pointer text still says **No permission**, unplug the K-Pod
+and plug it back in. When running from source, install the rule first, then replug the K-Pod:
 
     sudo install -m 644 data/70-mp-rig-display-kpod.rules /etc/udev/rules.d/
     sudo udevadm control --reload
