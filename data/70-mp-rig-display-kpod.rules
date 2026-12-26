@@ -1,0 +1,2 @@
+# Elecraft K-Pod: let the user logged in at this computer open it (MP Rig Display)
+KERNEL=="hidraw*", SUBSYSTEM=="hidraw", ATTRS{idVendor}=="04d8", ATTRS{idProduct}=="f12d", TAG+="uaccess"

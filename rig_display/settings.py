@@ -8,6 +8,12 @@ from dataclasses import dataclass
 from . import DEFAULT_RIGCTLD_PORT
 from .settings_base import SettingsBase
 
+# K-Pod: Hz for each tick of the knob, which has 200 to a turn
+KPOD_STEPS = (1, 2, 5, 10, 20, 50, 100)
+# What the K-Pod's buttons 1-8 do until changed in Setup: the actions are in app.kpod_actions()
+KPOD_TAP = ("band:80", "band:40", "band:30", "band:20", "band:17", "band:15", "band:12", "band:10")
+KPOD_HOLD = ("mode:LSB", "mode:USB", "mode:CW", "mode:PKTUSB", "func:NB", "func:NR", "func:PRE", "func:ATT")
+
 POLL_RATES = [(250, "Fast (250 ms)"), (500, "Normal (500 ms)"), (1000, "Gentle (1 s)"),
               (2000, "Slow (2 s)")]
 
@@ -23,6 +29,9 @@ class Settings(SettingsBase):
     always_on_top: bool = False
     theme: str = "system"                # menus, dialogs, title bar: "system" | "light" | "dark"
     check_updates: bool = True           # look for a newer release on GitHub once a day
+    kpod: bool = False                   # use an Elecraft K-Pod plugged into this computer
+    kpod_step: int = 10                  # Hz per tick of its knob: one of KPOD_STEPS
+    kpod_buttons_json: str = "{}"        # JSON {"tap": [8 actions], "hold": [8 actions]}; "" = nothing
     window_geometry: str = ""            # base64 QMainWindow.saveGeometry()
     band_memory: str = "{}"              # JSON {band: [hz, mode]}: last spot used on each band
     refused: str = "{}"                  # JSON {hamlib model: [queries the radio refuses]}
@@ -43,6 +52,23 @@ class Settings(SettingsBase):
         mem = self.refused_queries()
         mem[model] = set(kinds)
         self.refused = json.dumps({str(k): sorted(v) for k, v in mem.items()})
+
+    # K-Pod buttons ------------------------------------------------------------
+    def kpod_buttons(self) -> dict[str, list[str]]:
+        """{"tap": [...], "hold": [...]}: the action of each button, 1 to 8."""
+        try:
+            saved = json.loads(self.kpod_buttons_json)
+        except ValueError:
+            saved = {}
+        out = {}
+        for press, default in (("tap", KPOD_TAP), ("hold", KPOD_HOLD)):
+            v = saved.get(press) if isinstance(saved, dict) else None
+            ok = isinstance(v, list) and len(v) == len(default) and all(isinstance(a, str) for a in v)
+            out[press] = list(v) if ok else list(default)
+        return out
+
+    def set_kpod_buttons(self, tap: list[str], hold: list[str]) -> None:
+        self.kpod_buttons_json = json.dumps({"tap": tap, "hold": hold})
 
     # band memory ------------------------------------------------------------
     def band_spot(self, band: str) -> tuple[int, str] | None:

@@ -47,6 +47,7 @@ make install DESTDIR=%{buildroot} PREFIX=%{_prefix} PYTHON=%{__python3}
 %{_datadir}/icons/hicolor/scalable/apps/%{name}.svg
 %{_datadir}/metainfo/%{name}.metainfo.xml
 %{_mandir}/man1/%{name}.1*
+%{_prefix}/lib/udev/rules.d/70-%{name}-kpod.rules
 
 %changelog
 * Mon Dec 21 2026 Steve Meuse (N1JFU) <stevemeuse@users.noreply.github.com> - 0.0.17-1

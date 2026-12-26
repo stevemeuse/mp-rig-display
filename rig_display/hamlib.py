@@ -270,6 +270,7 @@ class RigClient(HamlibClient):
         self._fails: dict[str, int] = {}
         self._dropped: set[str] = set()
         self._cycle = 0
+        self._freq_known = False
         self._max_power_key: tuple | None = None
         self._level_step: dict[str, float] = {}      # learned wheel step per level
         self._nudge: tuple[str, float, int, float] | None = None
@@ -307,9 +308,16 @@ class RigClient(HamlibClient):
         self._tx_watch.stop()
         self.close_link(wait_ms)
 
+    @property
+    def freq_known(self) -> bool:
+        """False from a VFO change until the new VFO's frequency has been read: until then
+        state.freq is still the other VFO's, so nothing may tune up or down from it."""
+        return self._freq_known and self.state.freq is not None
+
     # set commands --------------------------------------------------------
     def set_freq(self, hz: int) -> None:
         hz = max(int(hz), 0)
+        self._freq_known = True
         self.state.freq = hz
         self._set("freq", f"+F {hz}")
         self.stateChanged.emit(self.state)
@@ -321,6 +329,7 @@ class RigClient(HamlibClient):
 
     def set_vfo(self, vfo: str) -> None:
         self.state.vfo = vfo
+        self._freq_known = False
         self._set("vfo", f"+V {vfo}")
         self._queue_once("freq", "+f")
         self._queue_once("mode", "+m")
@@ -344,6 +353,7 @@ class RigClient(HamlibClient):
         return self.caps.model_number in SWR_RAW and "swr" not in self._dropped
 
     def vfo_op(self, op: str) -> None:
+        self._freq_known = False
         self._set(f"op:{op}", f"+G {op}")
         self._queue_once("freq", "+f")
 
@@ -468,6 +478,11 @@ class RigClient(HamlibClient):
         self._set("rit", f"+J {hz}")
         self.stateChanged.emit(self.state)
 
+    def set_xit(self, hz: int) -> None:
+        self.state.xit = hz
+        self._set("xit", f"+Z {hz}")
+        self.stateChanged.emit(self.state)
+
     # ------------------------------------------------------------ internals
     def _set(self, kind: str, line: str) -> None:
         """Queue a set ahead of the polls, replacing an unsent one of the same kind."""
@@ -493,6 +508,7 @@ class RigClient(HamlibClient):
         self._fails.clear()
         self._dropped.clear()
         self._cycle = 0
+        self._freq_known = False
         self._max_power_key = None
         self._swr_raw = self._swr_old = self._swr_new = None
         self._swr_same = 0
@@ -623,12 +639,21 @@ class RigClient(HamlibClient):
             self.statusMessage.emit("")   # clear "Waiting for the radio …"
         if code != 0:
             self._on_failure(kind, line, is_set, code)
+        elif kind in ("freq", "mode") and not is_set and self._vfo_changed_since(seq):
+            self._queue_once(kind, line)          # the other VFO's: ask again
         elif not is_set and not self.is_stale(kind, seq):
             self._apply(kind, reply)
+            if kind == "freq":
+                self._freq_known = True
             if took > SLOW_QUERY_S and kind.startswith(OPTIONAL_PREFIXES):
                 self._drop(kind)
         elif is_set and kind.startswith("op:"):
             self._queue_once("freq", "+f")
+
+    def _vfo_changed_since(self, seq: int) -> bool:
+        kinds = {"vfo", *(k for k in self._last_set_seq if k.startswith("op:")),
+                 *(c.kind for c in self._queue if c.is_set and c.kind.startswith("op:"))}
+        return any(self.is_stale(k, seq) for k in kinds)
 
     def _on_failure(self, kind: str, line: str, is_set: bool, code: int) -> None:
         if is_set:

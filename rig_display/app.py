@@ -13,7 +13,8 @@ from PyQt6.QtWidgets import (QApplication, QGridLayout, QHBoxLayout, QInputDialo
 from . import __author__, __url__, __version__
 from .helpmenu import show_about, show_user_guide
 from .hamlib import AGC_NAMES, PERCENT_LEVELS, RigCaps, RigClient, RigState, format_freq
-from .settings import Settings
+from .kpod import KPod, ROCKER_CENTER, ROCKER_LEFT, ROCKER_RIGHT
+from .settings import KPOD_STEPS, Settings
 from .settings_base import with_profile
 from .setup_dialog import SetupDialog
 from .style import (BAD_COLOR, BG_COLOR, DIM_TEXT, FORWARD_COLOR, GOOD_COLOR, REFLECTED_COLOR,
@@ -67,6 +68,12 @@ LAYOUTS = (("full", "&Full", "Ctrl+Shift+1"),
            ("minimal", "M&inimal", "Ctrl+Shift+3"))
 DEFAULT_SIZES = {"full": QSize(1000, 470), "compact": QSize(560, 0)}   # Minimal fits its contents
 
+# K-Pod: in the RIT/XIT position the knob moves the offset RIT_STEP Hz every RIT_TICKS
+# ticks (500 Hz a turn), up to the K3's limit. On its way between VFO A and RIT/XIT the
+# rocker passes VFO B, so it has to stay put for ROCKER_MS before the VFO changes.
+RIT_STEP, RIT_TICKS, RIT_MAX = 10, 4, 9990
+ROCKER_MS = 150
+
 OK_COLOR = GOOD_COLOR.name()
 ERR_COLOR = BAD_COLOR.name()
 
@@ -104,6 +111,17 @@ def fmt_offset(hz: int) -> str:
     return f"{hz / 1000:+.2f} kHz"
 
 
+def kpod_actions() -> list[tuple[str, str]]:
+    """(action, label) for everything a K-Pod button can do."""
+    return [("", "Nothing"),
+            *((f"band:{name}", f"Band {MainWindow._band_text(name, compact=False)}") for name, *_ in BANDS),
+            *((f"mode:{m}", f"Mode {MODE_LABELS[m]}") for m in MODE_ORDER),
+            *((f"func:{name}", f"{text} on / off") for name, text, _ in FUNCS),
+            ("split", "Split on / off"), ("copy", "A=B"), ("swap", "A/B"),
+            ("ant", "Next antenna"), ("rx_ant", "RX ANT on / off"),
+            ("step", "Next tuning step"), ("atu", "ATU Tune (transmits)")]
+
+
 class MainWindow(QMainWindow):
     def __init__(self, settings: Settings, theme: ThemeManager | None = None):
         super().__init__()
@@ -119,6 +137,14 @@ class MainWindow(QMainWindow):
         self.rig.known_bad = settings.refused_queries()
         self.rig.droppedChanged.connect(self._on_refused)
         self.updates = Updates(self, lambda: self.settings, APP_NAME, __version__, __url__)
+        self.kpod = KPod(self)
+        self.kpod.turned.connect(self._kpod_turned)
+        self.kpod.pressed.connect(self._kpod_pressed)
+        self.kpod.rockerMoved.connect(self._kpod_rocker)
+        self.kpod.statusChanged.connect(self._kpod_status)
+        self._rit_ticks = 0
+        self._rocker_timer = QTimer(self, interval=ROCKER_MS, singleShot=True,
+                                    timeout=self._apply_rocker)
         self._msg_error = False
         self._layout: str | None = None
         self.conn_override: tuple[tuple[str, int], tuple[str, int]] | None = None
@@ -253,6 +279,9 @@ class MainWindow(QMainWindow):
         self.st_msg = QLabel()
         self.conn_label = QLabel()
         sb.addWidget(self.st_msg, 1)
+        self.kpod_label = QLabel()
+        self.kpod_label.hide()
+        sb.addPermanentWidget(self.kpod_label)
         sb.addPermanentWidget(self.conn_label)
         self.resize(1000, 470)
 
@@ -693,6 +722,89 @@ class MainWindow(QMainWindow):
         if f is not None and self.rig.is_connected and self._layout != "minimal":
             self.rig.set_freq(f + hz)
 
+    # ---- K-Pod --------------------------------------------------------------------
+    def start_kpod(self) -> None:
+        """Start or stop using the K-Pod, as Setup says."""
+        self.kpod_label.setVisible(self.settings.kpod)
+        if self.settings.kpod:
+            self.kpod.start()
+        else:
+            self._rocker_timer.stop()
+            self.kpod.stop()
+
+    def _kpod_status(self, connected: bool, text: str) -> None:
+        self.kpod_label.setText("  ● K-Pod" if connected else "  ○ K-Pod")
+        self.kpod_label.setStyleSheet(f"color: {OK_COLOR if connected else ERR_COLOR};")
+        self.kpod_label.setToolTip(text)
+
+    def _kpod_turned(self, ticks: int) -> None:
+        """The knob tunes in every layout, Minimal too: unlike the mouse, it isn't turned
+        by accident on the way to something else."""
+        if not self.rig.is_connected:
+            return
+        if self._rocker_timer.isActive():
+            self._apply_rocker()             # already tuning, so the rocker is where it's meant to be
+        if self.kpod.rocker == ROCKER_RIGHT:
+            self._kpod_offset(ticks)
+        elif self.rig.freq_known:
+            self.rig.set_freq(self.rig.state.freq + ticks * self.settings.kpod_step)
+
+    def _kpod_offset(self, ticks: int) -> None:
+        """RIT, or XIT if only that is on. If both are off, turn RIT on."""
+        s, can = self.rig.state, self.caps.set_funcs
+        xit = bool(s.funcs.get("XIT")) and not s.funcs.get("RIT")
+        if not xit and "RIT" not in can:
+            self.message("This radio's RIT can't be set through Hamlib", timeout=4)
+            return
+        self._rit_ticks += ticks
+        steps = int(self._rit_ticks / RIT_TICKS)          # towards zero, both ways
+        if not steps:
+            return
+        self._rit_ticks -= steps * RIT_TICKS
+        if not xit and not s.funcs.get("RIT"):
+            self.rig.set_func("RIT", True)
+        hz = (s.xit if xit else s.rit) + steps * RIT_STEP
+        (self.rig.set_xit if xit else self.rig.set_rit)(max(-RIT_MAX, min(RIT_MAX, hz)))
+
+    def _kpod_rocker(self, _position: int) -> None:
+        self._rit_ticks = 0
+        self._rocker_timer.start()
+
+    def _apply_rocker(self) -> None:
+        self._rocker_timer.stop()
+        b = {ROCKER_LEFT: self.b_vfo_a, ROCKER_CENTER: self.b_vfo_b}.get(self.kpod.rocker)
+        if b is not None and not b.isChecked():
+            self._press(b)
+
+    def _kpod_pressed(self, button: int, hold: bool) -> None:
+        action = self.settings.kpod_buttons()["hold" if hold else "tap"][button - 1]
+        kind, _, name = action.partition(":")
+        if kind == "step":
+            self.next_kpod_step()
+            return
+        b = {"band": self.band_buttons, "mode": self.mode_buttons,
+             "func": self.func_buttons}.get(kind, {}).get(name) or {
+            "split": self.b_split, "copy": self.b_copy, "swap": self.b_swap, "ant": self.b_ant,
+            "rx_ant": self.b_rx_ant, "atu": self.b_atu}.get(kind)
+        if action and not (b is not None and self._press(b)):
+            label = dict(kpod_actions()).get(action, action)
+            self.message(f"K-Pod button {button}: {label} isn't available now", timeout=4)
+
+    @staticmethod
+    def _press(b: PillButton) -> bool:
+        """Click an on-screen button, if this radio has it and it's enabled. isHidden() is
+        about the button itself: one in a row the layout leaves out still counts."""
+        if b.isHidden() or not b.isEnabled():
+            return False
+        b.click()
+        return True
+
+    def next_kpod_step(self) -> None:
+        step = next((s for s in KPOD_STEPS if s > self.settings.kpod_step), KPOD_STEPS[0])
+        self.settings.kpod_step = step
+        self.settings.save()
+        self.message(f"K-Pod tuning step {step} Hz", timeout=3)
+
     def go_band(self, band: str) -> None:
         spot = self.settings.band_spot(band)
         if spot is None:
@@ -722,7 +834,7 @@ class MainWindow(QMainWindow):
             self.rig.set_freq(hz)
 
     def open_setup(self) -> None:
-        dlg = SetupDialog(self.settings, self)
+        dlg = SetupDialog(self.settings, self, kpod_actions())
         if dlg.exec():
             new = dlg.result_settings()
             reconnect = (new.host, new.port, new.poll_ms) != (self.settings.host, self.settings.port,
@@ -730,6 +842,7 @@ class MainWindow(QMainWindow):
             self.settings = new
             self.set_theme(new.theme)
             self.settings.save()
+            self.start_kpod()
             if reconnect:
                 self.start()
 
@@ -758,6 +871,8 @@ class MainWindow(QMainWindow):
                    __author__, __url__)
 
     def closeEvent(self, e) -> None:
+        self._rocker_timer.stop()
+        self.kpod.stop()
         self.rig.stop()
         self._remember_size(self._layout)
         if self.conn_override and (self.settings.host, self.settings.port) == self.conn_override[1]:
@@ -801,5 +916,6 @@ def main(host: str | None = None, port: int | None = None) -> int:
         w.setWindowFlag(Qt.WindowType.WindowStaysOnTopHint, True)
     w.show()
     w.start()
+    w.start_kpod()
     w.updates.start()
     return app.exec()

@@ -98,6 +98,11 @@ runs a second copy with its own settings, for another radio.
 * **Read-outs**: spin the wheel over Power, AF/RF gain, Squelch, Keyer, NR, Mic or Comp
   to adjust them.
 
+* **Elecraft K-Pod** (Linux): the knob tunes, the rocker picks VFO A, VFO B or RIT/XIT, and
+  the eight buttons do what you choose for a tap and a hold. Turn it on in Main ▸ Setup ▸
+  K-Pod; the user guide (F1) has the details. It's read directly through `hidraw`, so it
+  needs no extra packages and works with any radio.
+
 Any optional reading the radio refuses, or takes over 2 s to answer, is never asked
 again; the list is remembered per radio model. For radios where it's known in advance
 (so far the K3), those readings are never asked at all, not even once.

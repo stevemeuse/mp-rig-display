@@ -1,18 +1,19 @@
-"""Setup dialog: where rigctld is, how often to poll it, the theme and update checks."""
+"""Setup dialog: where rigctld is, how often to poll it, the theme, update checks and the K-Pod."""
 
 from __future__ import annotations
 
 from dataclasses import replace
 
-from PyQt6.QtWidgets import (QCheckBox, QComboBox, QDialog, QDialogButtonBox, QFormLayout, QGroupBox,
-                             QLabel, QLineEdit, QSpinBox, QVBoxLayout)
+from PyQt6.QtWidgets import (QCheckBox, QComboBox, QDialog, QDialogButtonBox, QFormLayout, QGridLayout,
+                             QGroupBox, QLabel, QLineEdit, QSpinBox, QTabWidget, QVBoxLayout, QWidget)
 
-from .settings import POLL_RATES, Settings
+from . import kpod
+from .settings import KPOD_STEPS, POLL_RATES, Settings
 from .theme import THEMES
 
 
 class SetupDialog(QDialog):
-    def __init__(self, settings: Settings, parent=None):
+    def __init__(self, settings: Settings, parent=None, kpod_actions=()):
         super().__init__(parent)
         self.setWindowTitle("Setup")
         self._s = replace(settings)
@@ -51,10 +52,62 @@ class SetupDialog(QDialog):
                                    QDialogButtonBox.StandardButton.Cancel)
         buttons.accepted.connect(self.accept)
         buttons.rejected.connect(self.reject)
-        lay = QVBoxLayout(self)
+        general = QWidget()
+        lay = QVBoxLayout(general)
         lay.addWidget(conn)
         lay.addWidget(look)
+        lay.addStretch(1)
+        tabs = QTabWidget()
+        tabs.addTab(general, "General")
+        kpod_tab = self._kpod_tab(kpod_actions)
+        if kpod.supported():
+            tabs.addTab(kpod_tab, "K-Pod")
+        else:
+            kpod_tab.setParent(self)
+            kpod_tab.hide()
+        self.tabs = tabs
+        lay = QVBoxLayout(self)
+        lay.addWidget(tabs)
         lay.addWidget(buttons)
+
+    def _kpod_tab(self, actions) -> QWidget:
+        tab = QWidget()
+        lay = QVBoxLayout(tab)
+        self.kpod = QCheckBox("Use an Elecraft K-Pod plugged into this computer")
+        self.kpod.setChecked(self._s.kpod)
+        lay.addWidget(self.kpod)
+        body = QWidget()
+        body.setEnabled(self._s.kpod)
+        self.kpod.toggled.connect(body.setEnabled)
+        lay.addWidget(body)
+        lay.addStretch(1)
+        self.kpod_step = QComboBox()
+        for hz in KPOD_STEPS:
+            self.kpod_step.addItem(f"{hz} Hz ({hz * kpod.TICKS_PER_TURN / 1000:g} kHz a turn)", hz)
+        self.kpod_step.setCurrentIndex(max(self.kpod_step.findData(self._s.kpod_step), 0))
+        grid = QGridLayout(body)
+        grid.setContentsMargins(0, 0, 0, 0)
+        grid.addWidget(QLabel("Tuning step:"), 0, 0)
+        grid.addWidget(self.kpod_step, 0, 1, 1, 2)
+        grid.addWidget(QLabel("Tap"), 1, 1)
+        grid.addWidget(QLabel("Hold"), 1, 2)
+        grid.setColumnStretch(1, 1)
+        grid.setColumnStretch(2, 1)
+        self.kpod_buttons: dict[str, list[QComboBox]] = {"tap": [], "hold": []}
+        saved = self._s.kpod_buttons()
+        for n in kpod.BUTTONS:
+            grid.addWidget(QLabel(f"Button {n}:"), n + 1, 0)
+            for col, press in enumerate(("tap", "hold"), 1):
+                box = QComboBox()
+                for action, label in actions:
+                    box.addItem(label, action)
+                action = saved[press][n - 1]
+                if box.findData(action) < 0:
+                    box.addItem(action, action)       # from another version: keep it
+                box.setCurrentIndex(box.findData(action))
+                self.kpod_buttons[press].append(box)
+                grid.addWidget(box, n + 1, col)
+        return tab
 
     def result_settings(self) -> Settings:
         s = self._s
@@ -62,5 +115,8 @@ class SetupDialog(QDialog):
         s.port = self.port.value()
         s.poll_ms = int(self.poll.currentData())
         s.theme = self.theme.currentData()
+        s.kpod = self.kpod.isChecked()
+        s.kpod_step = self.kpod_step.currentData()
+        s.set_kpod_buttons(*([b.currentData() for b in self.kpod_buttons[p]] for p in ("tap", "hold")))
         s.check_updates = self.check_updates.isChecked()
         return s
