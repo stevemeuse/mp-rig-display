@@ -22,6 +22,14 @@
   <launchable type="desktop-id">mp-rig-display.desktop</launchable>
   <categories><category>HamRadio</category></categories>
   <releases>
+    <release version="0.0.18" date="2026-12-26">
+      <description>
+        <ul>
+          <li>Linux: use an Elecraft K-Pod with any radio (turn it on in Main &gt; Setup &gt; K-Pod). The knob tunes, the rocker picks VFO A, VFO B or RIT/XIT, and each of the eight buttons has a tap and a hold action you can choose. If the K-Pod is already plugged in when you install this version, unplug it and plug it back in.</li>
+          <li>Fixed: just after changing VFO, the frequency and mode of the other VFO could show for a moment.</li>
+        </ul>
+      </description>
+    </release>
     <release version="0.0.17" date="2026-12-21">
       <description>
         <ul>
