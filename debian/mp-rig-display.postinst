@@ -1,0 +1,17 @@
+#!/bin/sh
+set -e
+
+# Apply the K-Pod's udev rule to one that is already plugged in, so it needn't be
+# replugged. Only the K-Pod is triggered. Keep in step with %post in the .spec.
+if [ "$1" = "configure" ] && [ -S /run/udev/control ]; then
+	udevadm control --reload || true
+	for dev in /sys/class/hidraw/*; do
+		if grep -qs '^HID_ID=0003:000004D8:0000F12D$' "$dev/device/uevent"; then
+			udevadm trigger --action=change "$dev" || true
+		fi
+	done
+fi
+
+#DEBHELPER#
+
+exit 0

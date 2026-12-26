@@ -22,6 +22,13 @@
   <launchable type="desktop-id">mp-rig-display.desktop</launchable>
   <categories><category>HamRadio</category></categories>
   <releases>
+    <release version="0.0.19" date="2026-12-26">
+      <description>
+        <ul>
+          <li>Linux: installing the .deb or .rpm now sets up access to an Elecraft K-Pod that is already plugged in, so you no longer need to unplug it and plug it back in.</li>
+        </ul>
+      </description>
+    </release>
     <release version="0.0.18" date="2026-12-26">
       <description>
         <ul>
