@@ -182,6 +182,72 @@ class LayoutTests(unittest.TestCase):
         self.assertEqual(w.freq.aux_text, "")
         w.close()
 
+    def test_gain_sliders(self):
+        from PyQt6.QtCore import QPoint, Qt
+        from PyQt6.QtTest import QTest
+        from rig_display.hamlib import RigCaps
+        left = Qt.MouseButton.LeftButton
+        w = MainWindow(Settings())
+        w.show()
+        settle(self.app)
+        af, rf = w.sliders["AF"], w.sliders["RF"]
+        self.assertFalse(af.isEnabled())                  # offline
+        w.caps = w.rig.caps = RigCaps(get_levels={"AF", "RF"}, set_levels={"AF"})
+        w._on_caps(w.caps)
+        w.rig._connected = True
+        s = w.rig.state
+        s.levels.update(AF=0.25, RF=1.0)
+        w._on_state(s)
+        settle(self.app)
+        self.assertTrue(af.isVisible())
+        self.assertFalse(rf.isVisible())                  # can't be set on this radio
+        self.assertGreater(af.mapTo(w, QPoint(0, 0)).x(),
+                           w.band_buttons["6"].mapTo(w, QPoint(0, 0)).x())
+        sent = []
+        w.rig._set = lambda kind, line: sent.append(line)
+        # a click changes nothing, wherever it lands
+        QTest.mouseClick(af, left, pos=QPoint(10, 30))
+        self.assertEqual(sent, [])
+        # half the track's height up is +50 %
+        y = af.height() - 20
+        QTest.mousePress(af, left, pos=QPoint(10, y))
+        QTest.mouseMove(af, QPoint(10, y - round(af._track().height() / 2)))
+        self.assertAlmostEqual(s.levels["AF"], 0.75, delta=0.011)
+        self.assertEqual(len(sent), 1)
+        self.assertTrue(sent[0].startswith("+L AF 0.7"))
+        self.assertEqual(w.level_boxes["AF"].value, f"{s.levels['AF'] * 100:.0f} %")
+        # the radio's answers don't move it under the pointer, only after letting go
+        held = af.value
+        s.levels["AF"] = 0.7
+        w._on_state(s)
+        self.assertEqual(af.value, held)
+        QTest.mouseMove(af, QPoint(10, -500))             # stops at the top
+        self.assertEqual(af.value, 1.0)
+        QTest.mouseRelease(af, left, pos=QPoint(10, 0))
+        s.levels["AF"] = 0.7
+        w._on_state(s)
+        self.assertEqual(af.value, 0.7)
+        for layout in ("compact", "minimal"):
+            w.set_layout(layout)
+            self.assertFalse(w.slider_panel.isVisible())
+        w.rig._connected = False
+        w._show_offline()
+        self.assertIsNone(af.value)
+        w.close()
+
+    def test_slider_forgets_the_wheel_position(self):
+        w = MainWindow(Settings())
+        rig = w.rig
+        rig._set = lambda *a: None
+        rig._queue_next = lambda *a: None
+        rig.state.levels["AF"] = 0.2
+        rig.nudge_level("AF", 1)                          # its read-back is still to come
+        rig.slide_level("AF", 0.5)
+        rig._apply("level:AF", ["get_level: AF", "0.5"])
+        rig.nudge_level("AF", 1)
+        self.assertAlmostEqual(rig.state.levels["AF"], 0.51)
+        w.close()
+
 
 if __name__ == "__main__":
     unittest.main()

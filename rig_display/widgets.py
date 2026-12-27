@@ -15,6 +15,8 @@ from .style import (BAD_COLOR, DIM_TEXT, FORWARD_COLOR, GOOD_COLOR, OFFLINE, REF
                     RING_COLOR, TEXT_COLOR, TICK_TEXT, TRACK_COLOR, ReadoutBox, big_font,
                     paint_panel)
 
+SLIDER_FILL = REFLECTED_COLOR.darker(250)     # a setting, so quieter than the readings
+
 
 def _small(base: QFont) -> QFont:
     f = QFont(base)
@@ -436,3 +438,113 @@ class LevelBox(ReadoutBox):
             e.accept()
         else:
             e.ignore()
+
+
+class LevelSlider(QWidget):
+    """A vertical slider for a 0..1 level (AF gain, RF gain).
+
+    Drag up or down from anywhere on it: the level moves with the pointer from where it
+    is, so a stray click can't jump the volume. The mouse wheel works as on a LevelBox."""
+
+    moved = pyqtSignal(float)        # new level, 0..1, in whole per cents
+    wheeled = pyqtSignal(int)        # +1 / −1 per notch
+
+    HANDLE_H = 14
+
+    def __init__(self, label: str, parent=None):
+        super().__init__(parent)
+        self.label = label.upper()
+        self.value: float | None = None
+        self._drag: tuple[float, float] | None = None     # pointer y, level when grabbed
+        self.setSizePolicy(QSizePolicy.Policy.Fixed, QSizePolicy.Policy.Expanding)
+        self.set(None)
+
+    def sizeHint(self) -> QSize:
+        fm = QFontMetrics(self.font())
+        return QSize(max(fm.horizontalAdvance(self.label) + 20, 48), fm.height() * 6)
+
+    def minimumSizeHint(self) -> QSize:
+        return QSize(self.sizeHint().width(), QFontMetrics(self.font()).height() * 5)
+
+    def set(self, value: float | None) -> None:
+        """The radio's level; None when it isn't known (then the slider is off).
+        While it's being dragged the pointer wins over the radio's answers."""
+        if value is None:
+            self._drag = None
+        elif self._drag:
+            return
+        self.setEnabled(value is not None)
+        self.setCursor(Qt.CursorShape.ArrowCursor if value is None else Qt.CursorShape.SizeVerCursor)
+        if value != self.value:
+            self.value = value
+            self.update()
+
+    def _track(self) -> QRectF:
+        """The handle's centre travels from the bottom of this to the top."""
+        top = 6 + QFontMetrics(self.font()).height() + 4 + self.HANDLE_H / 2
+        return QRectF(self.width() / 2 - 3, top, 6,
+                      max(self.height() - top - 8 - self.HANDLE_H / 2, 1))
+
+    def mousePressEvent(self, e) -> None:
+        if e.button() == Qt.MouseButton.LeftButton and self.value is not None:
+            self._drag = (e.position().y(), self.value)
+            self.update()
+        else:
+            e.ignore()
+
+    def mouseMoveEvent(self, e) -> None:
+        if not self._drag:
+            e.ignore()
+            return
+        y, start = self._drag
+        value = start + (y - e.position().y()) / self._track().height()
+        value = round(max(0.0, min(value, 1.0)), 2)
+        if value != round(self.value, 2):
+            self.value = value
+            self.update()
+            self.moved.emit(value)
+
+    def mouseReleaseEvent(self, e) -> None:
+        if e.button() == Qt.MouseButton.LeftButton and self._drag:
+            self._drag = None
+            self.update()
+        else:
+            e.ignore()
+
+    def hideEvent(self, e) -> None:
+        self._drag = None
+        super().hideEvent(e)
+
+    def wheelEvent(self, e) -> None:
+        steps = round(e.angleDelta().y() / 120)
+        if self.value is not None and steps and not self._drag:
+            self.wheeled.emit(steps)
+            e.accept()
+        else:
+            e.ignore()
+
+    def paintEvent(self, _e) -> None:
+        p = QPainter(self)
+        p.setRenderHint(QPainter.RenderHint.Antialiasing)
+        r = QRectF(self.rect()).adjusted(1, 1, -1, -1)
+        paint_panel(p, r)
+        p.setPen(DIM_TEXT)
+        p.drawText(r.adjusted(0, 5, 0, 0), Qt.AlignmentFlag.AlignHCenter | Qt.AlignmentFlag.AlignTop,
+                   self.label)
+        track = self._track()
+        for i in range(5):                # 0, 25, 50, 75, 100 %
+            y = track.bottom() - track.height() * i / 4
+            p.setPen(QPen(RING_COLOR, 1))
+            p.drawLine(QPointF(track.left() - 9, y), QPointF(track.left() - 5, y))
+            p.drawLine(QPointF(track.right() + 5, y), QPointF(track.right() + 9, y))
+        p.setPen(Qt.PenStyle.NoPen)
+        p.setBrush(TRACK_COLOR)
+        p.drawRoundedRect(track, 3, 3)
+        if self.value is not None:
+            y = track.bottom() - track.height() * max(0.0, min(self.value, 1.0))
+            p.setBrush(SLIDER_FILL)
+            p.drawRoundedRect(QRectF(track.left(), y, track.width(), track.bottom() - y), 3, 3)
+            p.setBrush(SLIDER_FILL if self._drag else TEXT_COLOR)
+            p.drawRoundedRect(QRectF(track.center().x() - 13, y - self.HANDLE_H / 2, 26, self.HANDLE_H),
+                              4, 4)
+        p.end()

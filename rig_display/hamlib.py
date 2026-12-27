@@ -371,6 +371,14 @@ class RigClient(HamlibClient):
         self._set(f"level:{name}", f"+L {name} {text}")
         self.stateChanged.emit(self.state)
 
+    def slide_level(self, name: str, value: float) -> None:
+        """A slider on a level: go straight to ``value``. Forgets where the mouse wheel
+        was, so its next notch starts from here."""
+        if self._nudge and self._nudge[0] == name:
+            self._nudge = None
+        self._wheel_pos.pop(name, None)
+        self.set_level(name, value)
+
     def _level_bounds(self, name: str) -> tuple[float, float, float]:
         """(low, high, smallest step) for the mouse wheel."""
         if name in PERCENT_LEVELS:

@@ -1,3 +1,11 @@
+mp-rig-display (0.0.20) unstable; urgency=medium
+
+  * Full layout: new vertical AF gain and RF gain sliders at the lower
+    right, next to the band buttons. Drag up or down, or use the mouse
+    wheel.
+
+ -- Steve Meuse (N1JFU) <stevemeuse@users.noreply.github.com>  Sat, 26 Dec 2026 21:00:36 -0500
+
 mp-rig-display (0.0.19) unstable; urgency=medium
 
   * Linux: installing the .deb or .rpm now sets up access to an Elecraft
