@@ -1,5 +1,5 @@
 Name:           mp-rig-display
-Version:        0.0.19
+Version:        0.0.20
 Release:        1%{?dist}
 Summary:        Show and control a radio through Hamlib's rigctld
 License:        GPL-3.0-or-later
@@ -63,6 +63,9 @@ fi
 %{_prefix}/lib/udev/rules.d/70-%{name}-kpod.rules
 
 %changelog
+* Sat Dec 26 2026 Steve Meuse (N1JFU) <stevemeuse@users.noreply.github.com> - 0.0.20-1
+- Full layout: new vertical AF gain and RF gain sliders at the lower right, next to the band buttons. Drag up or down, or use the mouse wheel.
+
 * Sat Dec 26 2026 Steve Meuse (N1JFU) <stevemeuse@users.noreply.github.com> - 0.0.19-1
 - Linux: installing the .deb or .rpm now sets up access to an Elecraft K-Pod that is already plugged in, so you no longer need to unplug it and plug it back in.
 

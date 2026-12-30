@@ -21,7 +21,7 @@ from .style import (BAD_COLOR, BG_COLOR, DIM_TEXT, FORWARD_COLOR, GOOD_COLOR, RE
                     TEXT_COLOR, WARN_COLOR, PillButton, ReadoutBox)
 from .theme import THEMES, ThemeManager
 from .updates import Updates
-from .widgets import FrequencyDisplay, LevelBox, SMeter
+from .widgets import FrequencyDisplay, LevelBox, LevelSlider, SMeter
 
 APP_NAME = "MP Rig Display"
 ROOT = Path(__file__).resolve().parent.parent
@@ -59,6 +59,9 @@ FUNCS = [("PRE", "PRE", "Preamp"), ("ATT", "ATT", "Attenuator"),
 LEVELS = [("RFPOWER", "Power", "100 W"), ("AF", "AF Gain", "100 %"), ("RF", "RF Gain", "100 %"),
           ("SQL", "Squelch", "100 %"), ("KEYSPD", "Keyer", "50 wpm"), ("NR", "NR Level", "100 %"),
           ("MICGAIN", "Mic", "100 %"), ("COMP", "Comp", "100 %"), ("AGC", "AGC", "Super fast")]
+
+# Vertical sliders right of the mode / band / function buttons: (hamlib level, label, tooltip)
+SLIDERS = [("AF", "AF", "AF gain (volume)"), ("RF", "RF", "RF gain")]
 
 # View ▸ Layout: Full is everything; Compact is the VFO panel, its buttons and
 # small mode / band buttons.
@@ -264,10 +267,31 @@ class MainWindow(QMainWindow):
         self.func_panel = self._labelled("Functions", self.func_row)
         self.mode_panel = self._labelled("Mode", self.mode_row)
         self.band_panel = self._labelled("Band", self.band_row)
-        outer.addWidget(self.mode_panel)
-        outer.addWidget(self.band_panel)
-        outer.addWidget(self.func_panel)
-        outer.addStretch(1)
+        rows = QVBoxLayout()
+        rows.addWidget(self.mode_panel)
+        rows.addWidget(self.band_panel)
+        rows.addWidget(self.func_panel)
+        rows.addStretch(1)
+        self.rows = rows
+
+        # AF / RF gain sliders, right of the rows
+        self.sliders: dict[str, LevelSlider] = {}
+        self.slider_panel = QWidget()
+        sl = QHBoxLayout(self.slider_panel)
+        sl.setContentsMargins(0, 0, 0, 0)
+        sl.setSpacing(4)
+        for name, label, tip in SLIDERS:
+            slider = LevelSlider(label)
+            slider.setToolTip(f"{tip}: drag up or down, or use the mouse wheel")
+            slider.moved.connect(lambda v, n=name: self.rig.slide_level(n, v))
+            slider.wheeled.connect(lambda steps, n=name: self._nudge_level(n, steps))
+            self.sliders[name] = slider
+            sl.addWidget(slider)
+        lower = QHBoxLayout()
+        lower.setSpacing(10)
+        lower.addLayout(rows, 1)
+        lower.addWidget(self.slider_panel)
+        outer.addLayout(lower, 1)
         canvas.setContextMenuPolicy(Qt.ContextMenuPolicy.CustomContextMenu)
         canvas.customContextMenuRequested.connect(self._context_menu)
         self.setCentralWidget(canvas)
@@ -406,8 +430,8 @@ class MainWindow(QMainWindow):
 
     def set_layout(self, key: str) -> None:
         """Full: everything. Compact: VFO buttons, the frequency panel (with an
-        RX/TX corner) and small mode / band buttons; no S-meter, read-outs or
-        function buttons.
+        RX/TX corner) and small mode / band buttons; no S-meter, read-outs,
+        sliders or function buttons.
         Minimal: the frequency panel alone, read-only, with an RX/TX corner."""
         if key not in dict((k, 1) for k, *_ in LAYOUTS):
             key = "full"
@@ -415,7 +439,8 @@ class MainWindow(QMainWindow):
             self._remember_size(self._layout)
         self._layout = self.settings.layout = key
         compact, minimal, full = key == "compact", key == "minimal", key == "full"
-        for w in (self.radio_box, self.txrx_box, self.smeter, self.levels_panel, self.func_panel):
+        for w in (self.radio_box, self.txrx_box, self.smeter, self.levels_panel, self.func_panel,
+                  self.slider_panel):
             w.setVisible(full)
         for w in (self.top_row, self.mode_panel, self.band_panel):
             w.setVisible(not minimal)
@@ -430,6 +455,7 @@ class MainWindow(QMainWindow):
             b.setText(self._band_text(name, compact))
             b.set_compact(compact)
         self.outer.setSpacing(10 if full else 6)
+        self.rows.setSpacing(10 if full else 6)
         m = 8 if full else 6
         self.outer.setContentsMargins(m, m, m, m)
         self.layout_actions[key].setChecked(True)
@@ -511,6 +537,8 @@ class MainWindow(QMainWindow):
         self.txrx_box.set("—")
         for box in self.level_boxes.values():
             box.set("—")
+        for slider in self.sliders.values():
+            slider.set(None)
         self.offset_box.set("—")
         self.swr_box.set("—")
         for buttons in (self.mode_buttons, self.band_buttons, self.func_buttons):
@@ -574,6 +602,8 @@ class MainWindow(QMainWindow):
             box.set_adjustable(name in caps.set_levels and name != "AGC")
             if box.adjustable:
                 box.setToolTip("Mouse wheel to adjust")
+        for name, slider in self.sliders.items():
+            slider.setVisible(name in caps.get_levels and name in caps.set_levels)
         self.offset_box.setVisible("RIT" in caps.get_funcs or "XIT" in caps.get_funcs)
         if self._layout != "full":
             # rows just filled in or emptied: refit the height
@@ -626,6 +656,10 @@ class MainWindow(QMainWindow):
                 box.set(AGC_NAMES.get(int(v), str(int(v))))
             else:
                 box.set(f"{v:g}")
+        for name, slider in self.sliders.items():
+            slider.setVisible(name in caps.get_levels and name in caps.set_levels
+                              and f"level:{name}" not in self.rig.dropped)
+            slider.set(s.levels.get(name) if connected else None)
         offsets = []
         if "RIT" in caps.get_funcs:
             offsets.append(fmt_offset(s.rit) if s.funcs.get("RIT") else "off")

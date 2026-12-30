@@ -10,7 +10,7 @@ and puts the common controls on buttons.
 **[User guide](docs/USER_GUIDE.md)**: connecting, tuning, buttons, layouts, the Elecraft
 K-Pod, setup and keyboard shortcuts. It's also in the app: Help ▸ User guide (F1).
 
-Early prototype: version 0.0.19.
+Early prototype: version 0.0.20.
 
 ![Full layout](images/full.png)
 
@@ -100,6 +100,9 @@ runs a second copy with its own settings, for another radio.
   separate RX antenna input; lit while it's in use.
 * **Read-outs**: spin the wheel over Power, AF/RF gain, Squelch, Keyer, NR, Mic or Comp
   to adjust them.
+* **AF / RF sliders** (Full layout, right of the buttons): drag up or down to set the AF
+  gain (volume) and RF gain, or use the wheel. Shown when the radio's Hamlib backend can
+  read and set them.
 
 * **Elecraft K-Pod** (Linux): the knob tunes, the rocker picks VFO A, VFO B or RIT/XIT, and
   the eight buttons do what you choose for a tap and a hold. Turn it on in Main ▸ Setup ▸

@@ -62,6 +62,11 @@ The **read-outs** show the radio's settings and meters. Spin the mouse wheel ove
 **Power**, **AF** or **RF gain**, **Squelch**, **Keyer**, **NR**, **Mic** or **Comp** to
 change them. **PTT** shows RX or TX, and **RIT/XIT** the offset.
 
+The **AF** and **RF** sliders at the lower right (Full layout) set the AF gain (volume) and
+RF gain. Drag up or down from anywhere on a slider: the level moves from where it is, so
+a click alone never changes the volume. The mouse wheel works on them too. They appear
+only when your radio's Hamlib backend can read and set these levels.
+
 While transmitting, the S-meter becomes a **power** meter. On an Elecraft K3, K3S or K4 it
 shows **ALC** instead (0 to 7 bars) when the radio's own meter is set to ALC.
 
